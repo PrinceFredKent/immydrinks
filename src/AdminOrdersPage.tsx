@@ -1,0 +1,115 @@
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ClipboardList, Clock3, MapPin, PackageCheck, Search, ShoppingBag } from 'lucide-react'
+import FloatingNav from '@/components/FloatingNav'
+import { supabase } from '@/lib/supabase'
+
+type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'out_for_delivery' | 'completed' | 'cancelled'
+type OrderItem = { id: number; drink_name: string; unit_price_ugx: number; quantity: number; size: 'standard' | 'large' | null }
+type AdminOrder = {
+  id: string
+  status: OrderStatus
+  payment_method: 'cash' | 'mobile-money'
+  subtotal_ugx: number
+  delivery_phone: string
+  delivery_neighborhood: string
+  building_name: string
+  floor: string
+  room_number: string
+  created_at: string
+  order_items: OrderItem[]
+}
+type AdminAccess = { userId: string | null; email: string; isAdmin: boolean }
+
+const statuses: OrderStatus[] = ['pending', 'confirmed', 'preparing', 'out_for_delivery', 'completed', 'cancelled']
+const emptyOrders: AdminOrder[] = []
+const currency = (amount: number) => `UGX ${amount.toLocaleString('en-UG')}`
+const statusLabel = (status: OrderStatus) => status.replace(/_/g, ' ')
+
+async function fetchAdminAccess(): Promise<AdminAccess> {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw error
+  const user = data.session?.user
+  return {
+    userId: user?.id ?? null,
+    email: user?.email ?? '',
+    isAdmin: user?.app_metadata?.role === 'admin',
+  }
+}
+
+async function fetchOrders(): Promise<AdminOrder[]> {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const { data, error } = await supabase
+    .from('orders')
+    .select('id, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, order_items(id, drink_name, unit_price_ugx, quantity, size)')
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as unknown as AdminOrder[]
+}
+
+async function setOrderStatus(id: string, status: OrderStatus) {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const { error } = await supabase.from('orders').update({ status }).eq('id', id)
+  if (error) throw error
+}
+
+export default function AdminOrdersPage() {
+  const queryClient = useQueryClient()
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all')
+  const accessQuery = useQuery({ queryKey: ['admin-access'], queryFn: fetchAdminAccess, retry: false })
+  const canManageOrders = accessQuery.data?.isAdmin === true
+  const ordersQuery = useQuery({
+    queryKey: ['admin-orders'],
+    queryFn: fetchOrders,
+    enabled: canManageOrders,
+  })
+  const statusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: OrderStatus }) => setOrderStatus(id, status),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['admin-orders'] }) },
+  })
+  const orders = ordersQuery.data ?? emptyOrders
+  const filteredOrders = useMemo(() => orders.filter((order) => {
+    const searchTarget = [order.id.slice(0, 8), order.delivery_phone, order.delivery_neighborhood, order.building_name, ...order.order_items.map((item) => item.drink_name)].join(' ').toLowerCase()
+    return (statusFilter === 'all' || order.status === statusFilter) && searchTarget.includes(search.toLowerCase().trim())
+  }), [orders, search, statusFilter])
+  const pendingCount = orders.filter((order) => order.status === 'pending').length
+  const activeCount = orders.filter((order) => ['confirmed', 'preparing', 'out_for_delivery'].includes(order.status)).length
+
+  return <div className="min-h-screen bg-[#fffbf4] px-5 pb-32 text-[#263d32] sm:px-8">
+    <div className="mx-auto max-w-[1180px]">
+      <header className="flex items-center gap-4 py-5 sm:py-7">
+        <a href="/" className="flex items-center gap-2.5 text-[#2c4934]" aria-label="Immy Drinks home"><img src="/immy-drinks-logo.png" alt="" className="size-11 object-contain" /><span className="font-heading text-lg font-semibold tracking-tight">Immy Drinks</span><span className="rounded-full bg-[#eef4ee] px-2.5 py-1 text-[10px] font-medium text-[#4a7459]">ADMIN</span></a>
+      </header>
+
+      <main className="pt-5 sm:pt-8">
+        <p className="text-xs font-medium uppercase tracking-[.16em] text-[#83a18d]">Order desk</p>
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-3"><div><h1 className="font-heading text-3xl font-semibold tracking-[-.04em] text-[#214b31] sm:text-4xl">Incoming orders</h1><p className="mt-2 text-sm text-[#7e8e84]">Review customer details and update each order as it moves along.</p></div><span className="inline-flex items-center gap-2 rounded-full bg-[#eaf3e9] px-3 py-2 text-xs font-medium text-[#4b7b58]"><Clock3 size={14} />10–15 min delivery</span></div>
+
+        {accessQuery.isLoading ? <div className="mt-7 rounded-[24px] border border-[#e9ece5] bg-white p-8 text-center text-sm text-[#899990]">Checking administrator access…</div>
+          : accessQuery.isError ? <div role="alert" className="mt-7 rounded-[24px] border border-[#f1d9d0] bg-white p-6 text-sm text-[#9b5140]">{accessQuery.error.message}</div>
+            : !accessQuery.data?.userId ? <section className="mt-7 rounded-[24px] border border-[#e9ece5] bg-white p-6 sm:p-8"><h2 className="font-heading text-lg font-semibold text-[#314c35]">Sign in to manage orders</h2><p className="mt-2 text-sm leading-6 text-[#89978e]">Use your administrator account to review customer orders.</p><a href="/signup" className="mt-5 inline-flex rounded-full bg-[#176b3a] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#12542e]">Sign in</a></section>
+              : !canManageOrders ? <section className="mt-7 rounded-[24px] border border-[#e9ece5] bg-white p-6 sm:p-8"><span className="grid size-11 place-items-center rounded-2xl bg-[#f4f1e9] text-[#78907d]"><ClipboardList size={19} /></span><h2 className="mt-4 font-heading text-lg font-semibold text-[#314c35]">Administrator access required</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-[#89978e]">This account{accessQuery.data.email ? ` (${accessQuery.data.email})` : ''} isn’t assigned the trusted admin role. Apply <code className="rounded bg-[#f4f6f1] px-1.5 py-0.5">supabase/admin-orders.sql</code> in Supabase, then set <code className="rounded bg-[#f4f6f1] px-1.5 py-0.5">app_metadata.role</code> to <code className="rounded bg-[#f4f6f1] px-1.5 py-0.5">admin</code> for your account and sign in again.</p></section>
+                : <>
+                  <div className="mt-7 grid gap-3 sm:grid-cols-3"><div className="rounded-2xl border border-[#e9ece5] bg-white p-4"><p className="text-xs text-[#87958c]">Total orders</p><p className="mt-1 text-2xl font-semibold text-[#2c4934]">{orders.length}</p></div><div className="rounded-2xl border border-[#e9ece5] bg-white p-4"><p className="text-xs text-[#87958c]">Needs review</p><p className="mt-1 text-2xl font-semibold text-[#2c4934]">{pendingCount}</p></div><div className="rounded-2xl border border-[#e9ece5] bg-white p-4"><p className="text-xs text-[#87958c]">In progress</p><p className="mt-1 text-2xl font-semibold text-[#2c4934]">{activeCount}</p></div></div>
+
+                  <section className="mt-6 overflow-hidden rounded-[24px] border border-[#e9ece5] bg-white">
+                    <div className="flex flex-col gap-3 border-b border-[#edf0ea] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"><div><h2 className="font-heading text-base font-semibold text-[#314c35]">Orders</h2><p className="mt-0.5 text-xs text-[#89978e]">{filteredOrders.length} shown</p></div><div className="flex gap-2"><label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full border border-[#e7ebe5] px-3 text-[#93a097] sm:w-52"><Search size={14} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search orders" className="min-w-0 flex-1 bg-transparent text-xs text-[#2c4934] outline-none placeholder:text-[#a4afa8]" /></label><select aria-label="Filter orders by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as 'all' | OrderStatus)} className="h-10 max-w-40 rounded-full border border-[#e7ebe5] bg-white px-3 text-xs text-[#5e7367] outline-none"><option value="all">All statuses</option>{statuses.map((status) => <option key={status} value={status}>{statusLabel(status)}</option>)}</select></div></div>
+
+                    {ordersQuery.isLoading ? <div className="grid min-h-40 place-items-center text-sm text-[#89978e]">Loading orders…</div>
+                      : ordersQuery.isError ? <p role="alert" className="m-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">Couldn’t load orders: {ordersQuery.error.message}. Run <code>supabase/admin-orders.sql</code> and confirm this account has the admin role.</p>
+                        : filteredOrders.length === 0 ? <div className="grid min-h-56 place-items-center px-6 text-center"><div><span className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#edf4ed] text-[#5b9270]"><PackageCheck size={20} /></span><h3 className="mt-3 text-sm font-semibold text-[#42634f]">{orders.length ? 'No matching orders' : 'No orders yet'}</h3><p className="mt-1 text-xs text-[#899990]">{orders.length ? 'Try another search or status.' : 'New customer orders will appear here.'}</p></div></div>
+                          : <div className="divide-y divide-[#f0f2ed]">{filteredOrders.map((order) => <article key={order.id} className="grid gap-4 px-4 py-5 sm:px-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(220px,.8fr)_190px] lg:items-center">
+                            <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-[#314c35]">Order #{order.id.slice(0, 8).toUpperCase()}</h3><span className="rounded-full bg-[#f2f6ef] px-2.5 py-1 text-[10px] font-medium capitalize text-[#6d8b73]">{statusLabel(order.status)}</span><span className="text-[10px] text-[#9aa69e]">{new Date(order.created_at).toLocaleString('en-UG', { dateStyle: 'medium', timeStyle: 'short' })}</span></div><div className="mt-3 flex items-start gap-2 text-xs text-[#71857a]"><MapPin size={14} className="mt-0.5 shrink-0 text-[#438666]" /><div><p className="font-medium text-[#40574a]">{order.delivery_neighborhood} · {order.building_name}</p><p className="mt-0.5">Floor {order.floor} · Room {order.room_number}</p><p className="mt-1">{order.delivery_phone}</p></div></div></div>
+                            <div className="min-w-0"><div className="flex items-center gap-2 text-xs font-semibold text-[#314c35]"><ShoppingBag size={14} className="text-[#438666]" />{currency(order.subtotal_ugx)} · {order.payment_method === 'cash' ? 'Cash on delivery' : 'Mobile Money'}</div><ul className="mt-2 grid gap-1 text-[11px] text-[#89978e]">{order.order_items.map((item) => <li key={item.id}>{item.quantity} × {item.drink_name}{item.size ? ` · ${item.size === 'standard' ? 'Standard' : 'Large'}` : ''}</li>)}</ul></div>
+                            <label className="grid gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[#89978e]">Update status<select aria-label={`Update status for order ${order.id.slice(0, 3)}`} disabled={statusMutation.isPending} value={order.status} onChange={(event) => statusMutation.mutate({ id: order.id, status: event.target.value as OrderStatus })} className="h-10 rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-xs font-medium normal-case tracking-normal text-[#40574a] outline-none focus:border-[#83a98c] disabled:opacity-50">{statuses.map((status) => <option key={status} value={status}>{statusLabel(status)}</option>)}</select></label>
+                          </article>)}</div>}
+                    {statusMutation.isError && <p role="alert" className="m-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">Couldn’t update the order: {statusMutation.error.message}</p>}
+                  </section>
+                </>}
+      </main>
+    </div>
+    <FloatingNav active="home" />
+  </div>
+}

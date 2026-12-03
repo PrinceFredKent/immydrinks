@@ -1,0 +1,302 @@
+import { useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  Check,
+  CirclePlus,
+  ClipboardList,
+  Image as ImageIcon,
+  LoaderCircle,
+  Pencil,
+  Search,
+  Smartphone,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react'
+import {
+  drinkCategories,
+  fetchDrinks,
+  removeDrink,
+  saveDrink,
+  setDrinkAvailability,
+  supportsDrinkSizes,
+  type Drink,
+  type DrinkCategory,
+} from '@/lib/drinks'
+import { fetchStoreSettings, saveStoreSettings } from '@/lib/storeSettings'
+import { supabase } from '@/lib/supabase'
+import FloatingNav from '@/components/FloatingNav'
+import DrinkImage from '@/components/DrinkImage'
+
+type FormState = {
+  name: string
+  description: string
+  price_ugx: string
+  has_sizes: boolean
+  large_price_ugx: string
+  category: DrinkCategory
+  tag: string
+  is_available: boolean
+  show_on_homepage: boolean
+  image_file: File | null
+  image_path: string | null
+  banner_image_file: File | null
+  banner_image_path: string | null
+}
+
+const blankForm: FormState = {
+  name: '',
+  description: '',
+  price_ugx: '',
+  has_sizes: false,
+  large_price_ugx: '',
+  category: drinkCategories[0],
+  tag: '',
+  is_available: true,
+  show_on_homepage: false,
+  image_file: null,
+  image_path: null,
+  banner_image_file: null,
+  banner_image_path: null,
+}
+
+const currency = (amount: number) => `UGX ${amount.toLocaleString('en-UG')}`
+const emptyDrinks: Drink[] = []
+
+function StoreSettingsPanel() {
+  const settingsQuery = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings })
+
+  return <details className="mt-7 overflow-hidden rounded-[24px] border border-[#e9ece5] bg-white">
+    <summary className="cursor-pointer list-none px-5 py-4 [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-2xl bg-[#e7f1e8] text-[#438666]"><Smartphone size={18} /></span><span><span className="block font-heading text-base font-semibold text-[#314c35]">Store settings</span><span className="mt-0.5 block text-xs text-[#89978e]">Payment numbers shown at checkout</span></span></span></summary>
+    {settingsQuery.isLoading && <p className="border-t border-[#edf0ea] p-5 text-xs text-[#89978e]">Loading saved settings…</p>}
+    {settingsQuery.isError && <p role="alert" className="border-t border-[#edf0ea] p-5 text-xs text-[#9b5140]">Couldn’t load settings: {settingsQuery.error.message}. Run <code>supabase/store-settings.sql</code> in your Supabase SQL editor, then reload.</p>}
+    {settingsQuery.data && <StoreSettingsForm key={settingsQuery.dataUpdatedAt} initialSettings={settingsQuery.data} />}
+  </details>
+}
+
+function StoreSettingsForm({ initialSettings }: { initialSettings: { mtn_mobile_money: string; airtel_money: string } }) {
+  const queryClient = useQueryClient()
+  const [mtn, setMtn] = useState(initialSettings.mtn_mobile_money)
+  const [airtel, setAirtel] = useState(initialSettings.airtel_money)
+  const saveMutation = useMutation({
+    mutationFn: () => saveStoreSettings({ mtn_mobile_money: mtn.trim(), airtel_money: airtel.trim() }),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['store-settings'] }) },
+  })
+
+  return <form onSubmit={(event) => { event.preventDefault(); saveMutation.mutate() }} className="grid gap-4 border-t border-[#edf0ea] p-5 sm:grid-cols-2 sm:p-6">
+      <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">MTN Mobile Money number<input type="tel" autoComplete="tel" value={mtn} onChange={(event) => setMtn(event.target.value)} placeholder="e.g. 0770 000 000" className="h-11 rounded-xl border border-[#e2e8e0] bg-[#fcfdfb] px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label>
+      <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Airtel Money number<input type="tel" autoComplete="tel" value={airtel} onChange={(event) => setAirtel(event.target.value)} placeholder="e.g. 0750 000 000" className="h-11 rounded-xl border border-[#e2e8e0] bg-[#fcfdfb] px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label>
+      {saveMutation.isError && <p role="alert" className="rounded-xl bg-[#fff1ed] px-3 py-2 text-xs text-[#9b5140] sm:col-span-2">Couldn’t save settings: {saveMutation.error.message}</p>}
+      {saveMutation.isSuccess && <p role="status" className="text-xs text-[#4f7758] sm:col-span-2">Payment numbers saved.</p>}
+      <p className="text-[11px] leading-5 text-[#94a098] sm:col-span-2">These numbers are public and appear to customers choosing Mobile Money. Include only business payment numbers.</p>
+      <div className="flex justify-end sm:col-span-2"><button type="submit" disabled={saveMutation.isPending} className="inline-flex h-10 items-center justify-center rounded-full bg-[#176b3a] px-5 text-xs font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Save settings'}</button></div>
+    </form>
+}
+
+function AdminCatalogPageContent() {
+  const queryClient = useQueryClient()
+  const [query, setQuery] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('All categories')
+  const [form, setForm] = useState<FormState>(blankForm)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [formOpen, setFormOpen] = useState(false)
+  const [notice, setNotice] = useState('')
+
+  const drinksQuery = useQuery({ queryKey: ['drinks', 'admin'], queryFn: () => fetchDrinks(true) })
+  const drinks = drinksQuery.data ?? emptyDrinks
+  const filteredDrinks = useMemo(() => drinks.filter((drink) => {
+    const matchesText = `${drink.name} ${drink.description}`.toLowerCase().includes(query.toLowerCase())
+    return matchesText && (categoryFilter === 'All categories' || drink.category === categoryFilter)
+  }), [categoryFilter, drinks, query])
+
+  const refreshDrinks = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['drinks', 'admin'] }),
+      queryClient.invalidateQueries({ queryKey: ['drinks'] }),
+    ])
+  }
+
+  const saveMutation = useMutation({
+    mutationFn: () => saveDrink({
+      name: form.name.trim(),
+      description: form.description.trim(),
+      price_ugx: Number(form.price_ugx),
+      has_sizes: form.has_sizes,
+      large_price_ugx: form.has_sizes ? Number(form.large_price_ugx) : null,
+      category: form.category,
+      tag: form.tag.trim() || null,
+      is_available: form.is_available,
+      show_on_homepage: form.show_on_homepage,
+      sort_order: editingId ? drinks.find((drink) => drink.id === editingId)?.sort_order ?? 0 : drinks.length + 1,
+      image_file: form.image_file,
+      image_path: form.image_path,
+      banner_image_file: form.banner_image_file,
+      banner_image_path: form.banner_image_path,
+    }, editingId ?? undefined),
+    onSuccess: async () => {
+      await refreshDrinks()
+      setForm(blankForm)
+      setEditingId(null)
+      setFormOpen(false)
+      setNotice(editingId ? 'Drink updated.' : 'Drink added to your menu.')
+    },
+  })
+
+  const availabilityMutation = useMutation({
+    mutationFn: ({ id, available }: { id: number; available: boolean }) => setDrinkAvailability(id, available),
+    onSuccess: refreshDrinks,
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: removeDrink,
+    onSuccess: async () => {
+      await refreshDrinks()
+      setNotice('Drink removed.')
+    },
+  })
+
+  function startNewDrink() {
+    setForm(blankForm)
+    setEditingId(null)
+    setNotice('')
+    setFormOpen(true)
+  }
+
+  function startEdit(drink: Drink) {
+    setForm({
+      name: drink.name,
+      description: drink.description,
+      price_ugx: String(drink.price_ugx),
+      has_sizes: drink.has_sizes ?? false,
+      large_price_ugx: drink.large_price_ugx == null ? '' : String(drink.large_price_ugx),
+      category: drink.category,
+      tag: drink.tag ?? '',
+      is_available: drink.is_available,
+      show_on_homepage: drink.show_on_homepage,
+      image_file: null,
+      image_path: drink.image_path,
+      banner_image_file: null,
+      banner_image_path: drink.banner_image_path,
+    })
+    setEditingId(drink.id)
+    setNotice('')
+    setFormOpen(true)
+  }
+
+  function submitDrink(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setNotice('')
+    saveMutation.mutate()
+  }
+
+  return (
+    <div className="min-h-screen bg-[#fffbf4] text-[#263d32]">
+      <header className="border-b border-[#e8ebe4] bg-white/90">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between px-5 py-4 sm:px-8 lg:px-12">
+          <a href="/" className="flex items-center gap-3 text-sm font-semibold tracking-tight text-[#2c4934]"><img src="/immy-drinks-logo.png" alt="" className="size-11 shrink-0 object-contain" /><span>Immy Drinks</span><span className="ml-1 hidden rounded-full bg-[#eef4ee] px-2.5 py-1 text-[10px] font-medium text-[#4a7459] sm:inline">ADMIN</span></a>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-[1180px] px-5 pb-32 pt-8 sm:px-8 sm:pt-12">
+        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-[.16em] text-[#83a18d]">Menu inventory</p>
+            <h1 className="mt-2 font-heading text-3xl font-semibold tracking-[-.04em] text-[#214b31] sm:text-4xl">Manage your drinks</h1>
+            <p className="mt-2 text-sm text-[#7e8e84]">Add, update, and choose what appears on your storefront.</p>
+          </div>
+          <div className="flex flex-wrap gap-2"><a href="/admin/orders" className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[#e4e9e2] bg-white px-5 text-sm font-medium text-[#587064] transition hover:bg-[#f1f6f1]"><ClipboardList size={16} />Orders</a><button onClick={startNewDrink} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-5 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.14)] transition hover:bg-[#12542e]"><CirclePlus size={17} />Add a drink</button></div>
+        </div>
+
+        <div className="mt-7 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl border border-[#e9ece5] bg-white p-4"><p className="text-xs text-[#87958c]">Total drinks</p><p className="mt-1 text-2xl font-semibold text-[#2c4934]">{drinks.length}</p></div>
+          <div className="rounded-2xl border border-[#e9ece5] bg-white p-4"><p className="text-xs text-[#87958c]">Available on storefront</p><p className="mt-1 text-2xl font-semibold text-[#2c4934]">{drinks.filter((drink) => drink.is_available).length}</p></div>
+          <div className="rounded-2xl border border-[#e9ece5] bg-white p-4"><p className="text-xs text-[#87958c]">Categories</p><p className="mt-1 text-2xl font-semibold text-[#2c4934]">{drinkCategories.length}</p></div>
+        </div>
+
+        {formOpen && <section className="mt-6 rounded-[26px] border border-[#dce8dd] bg-white p-5 shadow-[0_12px_36px_rgba(41,75,60,.07)] sm:p-7">
+          <div className="mb-5 flex items-start justify-between gap-3">
+            <div><p className="text-xs font-medium uppercase tracking-[.14em] text-[#80a08b]">{editingId ? 'Edit item' : 'New item'}</p><h2 className="mt-1 font-heading text-xl font-semibold text-[#2c4934]">{editingId ? 'Update drink details' : 'Add to the menu'}</h2></div>
+            <button type="button" onClick={() => { setFormOpen(false); setNotice('') }} className="grid size-9 place-items-center rounded-full bg-[#f2f5f0] text-[#71857a] hover:bg-[#e8eee7]" aria-label="Close form"><X size={17} /></button>
+          </div>
+          <form onSubmit={submitDrink} className="grid gap-4 sm:grid-cols-2">
+            <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Drink name<input required maxLength={100} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="e.g. Mango smoothie" className="h-11 rounded-xl border border-[#e2e8e0] bg-[#fcfdfb] px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label>
+            <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Category<select value={form.category} onChange={(event) => { const category = event.target.value as DrinkCategory; setForm({ ...form, category, has_sizes: supportsDrinkSizes(category) && form.has_sizes }) }} className="h-11 rounded-xl border border-[#e2e8e0] bg-[#fcfdfb] px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]">{drinkCategories.map((category) => <option key={category}>{category}</option>)}</select></label>
+            {!form.has_sizes && <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Price (UGX)<input required type="number" min="0" step="100" value={form.price_ugx} onChange={(event) => setForm({ ...form, price_ugx: event.target.value })} placeholder="8500" className="h-11 rounded-xl border border-[#e2e8e0] bg-[#fcfdfb] px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label>}
+            {supportsDrinkSizes(form.category) && <div className="grid gap-3 rounded-2xl border border-[#e8ece5] bg-[#fbfcfa] p-4 sm:col-span-2">
+              <label className="flex items-center gap-3 text-sm font-medium text-[#50685a]"><input type="checkbox" checked={form.has_sizes} onChange={(event) => setForm({ ...form, has_sizes: event.target.checked })} className="size-4 accent-[#176b3a]" />Offer Standard and Large sizes</label>
+              {form.has_sizes && <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Standard price (UGX)<input required type="number" min="0" step="100" value={form.price_ugx} onChange={(event) => setForm({ ...form, price_ugx: event.target.value })} placeholder="5000" className="h-11 rounded-xl border border-[#e2e8e0] bg-white px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label><label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Large price (UGX)<input required type="number" min="0" step="100" value={form.large_price_ugx} onChange={(event) => setForm({ ...form, large_price_ugx: event.target.value })} placeholder="7000" className="h-11 rounded-xl border border-[#e2e8e0] bg-white px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label></div>}
+            </div>}
+            <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Small label <span className="font-normal text-[#99a69e]">(optional)</span><input maxLength={30} value={form.tag} onChange={(event) => setForm({ ...form, tag: event.target.value })} placeholder="Popular, new…" className="h-11 rounded-xl border border-[#e2e8e0] bg-[#fcfdfb] px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label>
+            <label className="grid gap-1.5 text-xs font-medium text-[#5d7165] sm:col-span-2">Description<textarea rows={2} maxLength={240} value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="What goes into this drink?" className="resize-y rounded-xl border border-[#e2e8e0] bg-[#fcfdfb] px-3 py-2.5 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label>
+            <div className="grid gap-1.5 text-xs font-medium text-[#5d7165] sm:col-span-2">Product photo
+              <label className="flex min-h-20 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[#cbd9cc] bg-[#f9fbf8] px-4 py-3 transition hover:border-[#8cb198]">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eaf2e9] text-[#4c8865]">{form.image_file ? <Check size={18} /> : <Upload size={18} />}</span>
+                <span className="min-w-0"><span className="block truncate text-sm font-medium text-[#42634f]">{form.image_file?.name ?? (form.image_path ? 'Current photo saved' : 'Choose an image')}</span><span className="mt-0.5 block text-[11px] font-normal text-[#93a097]">JPG, PNG or WebP</span></span>
+                <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => setForm({ ...form, image_file: event.target.files?.[0] ?? null })} />
+              </label>
+            </div>
+            <div className="grid gap-1.5 text-xs font-medium text-[#5d7165] sm:col-span-2">Homepage banner cut-out <span className="font-normal text-[#899990]">Optional · transparent PNG or WebP</span>
+              <label className="flex min-h-20 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-[#cbd9cc] bg-[#f9fbf8] px-4 py-3 transition hover:border-[#8cb198]">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eaf2e9] text-[#4c8865]">{form.banner_image_file ? <Check size={18} /> : <Upload size={18} />}</span>
+                <span className="min-w-0"><span className="block truncate text-sm font-medium text-[#42634f]">{form.banner_image_file?.name ?? (form.banner_image_path ? 'Current banner cut-out saved' : 'Choose a transparent cut-out')}</span><span className="mt-0.5 block text-[11px] font-normal text-[#93a097]">Used only in the homepage banner; the product photo stays unchanged.</span></span>
+                <input type="file" accept="image/png,image/webp" className="sr-only" onChange={(event) => setForm({ ...form, banner_image_file: event.target.files?.[0] ?? null })} />
+              </label>
+            </div>
+            <label className="flex items-center gap-3 text-sm text-[#50685a] sm:col-span-2"><input type="checkbox" checked={form.is_available} onChange={(event) => setForm({ ...form, is_available: event.target.checked })} className="size-4 accent-[#176b3a]" />Show this drink on the storefront</label>
+            <label className="flex items-center gap-3 text-sm text-[#50685a] sm:col-span-2"><input type="checkbox" checked={form.show_on_homepage} disabled={!form.is_available} onChange={(event) => setForm({ ...form, show_on_homepage: event.target.checked })} className="size-4 accent-[#176b3a]" />Feature this drink in the homepage banner <span className="text-xs text-[#94a098]">(one featured drink at a time)</span></label>
+            {saveMutation.isError && <p role="alert" className="rounded-xl bg-[#fff1ed] px-3 py-2 text-xs text-[#9b5140] sm:col-span-2">{saveMutation.error.message}</p>}
+            <div className="flex justify-end gap-2 pt-1 sm:col-span-2"><button type="button" onClick={() => setFormOpen(false)} className="rounded-full px-4 py-2.5 text-xs font-medium text-[#71857a] hover:bg-[#f2f5f0]">Cancel</button><button type="submit" disabled={saveMutation.isPending} className="inline-flex min-w-32 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60">{saveMutation.isPending && <LoaderCircle size={15} className="animate-spin" />}{editingId ? 'Save changes' : 'Add drink'}</button></div>
+          </form>
+        </section>}
+
+        <section className="mt-7 overflow-hidden rounded-[26px] border border-[#e9ece5] bg-white">
+          <div className="flex flex-col justify-between gap-3 border-b border-[#edf0ea] p-4 sm:flex-row sm:items-center sm:px-5">
+            <div><h2 className="font-heading text-base font-semibold text-[#2c4934]">Your drinks</h2><p className="mt-0.5 text-[11px] text-[#8b9a91]">{filteredDrinks.length} {filteredDrinks.length === 1 ? 'item' : 'items'}</p></div>
+            <div className="flex gap-2">
+              <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full border border-[#e7ebe5] px-3 text-[#93a097] sm:w-56"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search drinks" className="min-w-0 flex-1 bg-transparent text-xs text-[#2c4934] outline-none placeholder:text-[#a4afa8]" /></label>
+              <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className="h-10 max-w-40 rounded-full border border-[#e7ebe5] bg-white px-3 text-xs text-[#5e7367] outline-none"><option>All categories</option>{drinkCategories.map((category) => <option key={category}>{category}</option>)}</select>
+            </div>
+          </div>
+
+          {drinksQuery.isError && <p role="alert" className="m-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">Couldn’t load drinks: {drinksQuery.error.message}</p>}
+          {drinksQuery.isLoading ? <div className="grid min-h-44 place-items-center text-sm text-[#85958b]"><span className="inline-flex items-center gap-2"><LoaderCircle size={16} className="animate-spin" />Loading drinks…</span></div>
+            : filteredDrinks.length === 0 ? <div className="grid min-h-64 place-items-center px-6 py-10 text-center"><div><span className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#edf4ed] text-[#5b9270]"><ImageIcon size={20} /></span><h3 className="mt-3 text-sm font-semibold text-[#42634f]">{query || categoryFilter !== 'All categories' ? 'No matching drinks' : 'Your menu is empty'}</h3><p className="mt-1 max-w-xs text-xs leading-5 text-[#899990]">{query || categoryFilter !== 'All categories' ? 'Try a different search or category.' : 'Add your first real drink to start building the storefront menu.'}</p>{!query && categoryFilter === 'All categories' && <button onClick={startNewDrink} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#176b3a] px-4 py-2.5 text-xs font-medium text-white"><CirclePlus size={15} />Add a drink</button>}</div></div>
+            : <div className="divide-y divide-[#f0f2ed]">
+              {filteredDrinks.map((drink) => <article key={drink.id} className="flex items-center gap-3 px-4 py-3.5 sm:gap-4 sm:px-5">
+                <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#edf3eb] text-[#75a081]">{drink.image_path ? <DrinkImage path={drink.image_path} alt="" className="h-full w-full object-cover" /> : <ImageIcon size={19} />}</div>
+                <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-sm font-semibold text-[#314c35]">{drink.name}</h3><span className={`rounded-full px-2 py-0.5 text-[9px] font-medium ${drink.is_available ? 'bg-[#eaf4eb] text-[#4d805d]' : 'bg-[#f2f2ef] text-[#869087]'}`}>{drink.is_available ? 'Available' : 'Hidden'}</span>{drink.show_on_homepage && <span className="rounded-full bg-[#f8f0da] px-2 py-0.5 text-[9px] font-medium text-[#92733c]">Homepage</span>}</div><p className="mt-1 truncate text-[11px] text-[#89978e]">{drink.category}{drink.description ? ` · ${drink.description}` : ''}</p><p className="mt-1 text-xs font-semibold text-[#506c59]">{drink.has_sizes && drink.large_price_ugx != null ? `Standard ${currency(drink.price_ugx)} · Large ${currency(drink.large_price_ugx)}` : currency(drink.price_ugx)}</p></div>
+                <div className="flex shrink-0 items-center gap-1"><button onClick={() => availabilityMutation.mutate({ id: drink.id, available: !drink.is_available })} title={drink.is_available ? 'Hide from storefront' : 'Show on storefront'} aria-label={drink.is_available ? 'Hide drink' : 'Show drink'} className="grid size-9 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]">{drink.is_available ? <Check size={16} /> : <X size={16} />}</button><button onClick={() => startEdit(drink)} aria-label={`Edit ${drink.name}`} className="grid size-9 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]"><Pencil size={15} /></button><button onClick={() => { if (window.confirm(`Remove ${drink.name} from your menu?`)) deleteMutation.mutate(drink) }} aria-label={`Remove ${drink.name}`} className="grid size-9 place-items-center rounded-full text-[#a18a83] transition hover:bg-[#fff0ec] hover:text-[#a44f3b]"><Trash2 size={15} /></button></div>
+              </article>)}
+            </div>}
+        </section>
+
+        {(notice || availabilityMutation.isError || deleteMutation.isError) && <p role="status" className="mt-4 rounded-xl bg-[#edf5ed] px-4 py-3 text-xs text-[#4f7758]">{notice || availabilityMutation.error?.message || deleteMutation.error?.message}</p>}
+        <StoreSettingsPanel />
+        <p className="mt-5 text-center text-[11px] text-[#a0aaa3]">Drink details and photos are saved in your Supabase project.</p>
+      </main>
+      <FloatingNav active="home" />
+    </div>
+  )
+}
+
+async function fetchCatalogAdminAccess() {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw error
+  const user = data.session?.user
+  return { signedIn: Boolean(user), isAdmin: user?.app_metadata?.role === 'admin' }
+}
+
+export default function AdminPage() {
+  const accessQuery = useQuery({ queryKey: ['catalog-admin-access'], queryFn: fetchCatalogAdminAccess, retry: false })
+
+  if (accessQuery.isLoading) return <div className="grid min-h-screen place-items-center bg-[#fffbf4] px-5 pb-28 text-sm text-[#899990]">Checking administrator access…<FloatingNav active="home" /></div>
+
+  if (accessQuery.isError || !accessQuery.data?.isAdmin) {
+    const signedIn = accessQuery.data?.signedIn ?? false
+    return <div className="min-h-screen bg-[#fffbf4] px-5 pb-32 text-[#263d32] sm:px-8"><main className="mx-auto max-w-[720px] pt-20 sm:pt-28"><section className="rounded-[26px] border border-[#e9ece5] bg-white p-7 sm:p-10"><p className="text-xs font-medium uppercase tracking-[.15em] text-[#83a18d]">Store management</p><h1 className="mt-2 font-heading text-2xl font-semibold text-[#214b31]">Administrator access required</h1><p className="mt-2 text-sm leading-6 text-[#89978e]">{accessQuery.isError ? accessQuery.error.message : signedIn ? 'This account does not have the store administrator role.' : 'Sign in with the administrator account to manage drinks and store settings.'}</p><div className="mt-5 flex flex-wrap gap-2"><a href={signedIn ? '/profile' : '/signup'} className="inline-flex rounded-full bg-[#176b3a] px-5 py-3 text-xs font-semibold text-white">{signedIn ? 'Back to profile' : 'Sign in'}</a><a href="/" className="inline-flex rounded-full border border-[#e4e9e2] bg-white px-5 py-3 text-xs font-medium text-[#587064]">Back to menu</a></div></section></main><FloatingNav active="home" /></div>
+  }
+
+  return <AdminCatalogPageContent />
+}

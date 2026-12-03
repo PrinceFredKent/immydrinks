@@ -1,0 +1,86 @@
+import { useQuery } from '@tanstack/react-query'
+import { ArrowRight, Check, Clock3, MapPin, ShoppingBag } from 'lucide-react'
+import { fetchStoreSettings } from '@/lib/storeSettings'
+import { supabase } from '@/lib/supabase'
+import FloatingNav from '@/components/FloatingNav'
+
+type OrderItem = { id: number; drink_name: string; unit_price_ugx: number; quantity: number; size: 'standard' | 'large' | null }
+type OrderDetails = {
+  id: string
+  status: string
+  payment_method: 'cash' | 'mobile-money'
+  subtotal_ugx: number
+  delivery_phone: string
+  delivery_neighborhood: string
+  building_name: string
+  floor: string
+  room_number: string
+  created_at: string
+  order_items: OrderItem[]
+}
+
+const currency = (amount: number) => `UGX ${amount.toLocaleString('en-UG')}`
+
+async function fetchOrder(orderId: string): Promise<OrderDetails> {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const { data, error } = await supabase
+    .from('orders')
+    .select('id, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, order_items(id, drink_name, unit_price_ugx, quantity, size)')
+    .eq('id', orderId)
+    .single()
+  if (error) throw error
+  return data as unknown as OrderDetails
+}
+
+export default function OrderConfirmationPage() {
+  const orderId = new URLSearchParams(window.location.search).get('order_id') ?? ''
+  const orderQuery = useQuery({
+    queryKey: ['order-confirmation', orderId],
+    queryFn: () => fetchOrder(orderId),
+    enabled: Boolean(orderId && supabase),
+    retry: false,
+  })
+  const settingsQuery = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings })
+  const order = orderQuery.data
+
+  return <div className="min-h-screen bg-[#fffbf4] px-5 pb-32 text-[#26352a] sm:px-8">
+    <div className="mx-auto max-w-[760px]">
+      <header className="flex items-center py-5 sm:py-7">
+        <a href="/" className="flex items-center gap-2.5 text-[#2c4934]" aria-label="Back to Immy Drinks home"><img src="/immy-drinks-logo.png" alt="" className="size-11 shrink-0 object-contain" /><span className="font-heading text-lg font-semibold tracking-tight">Immy Drinks</span></a>
+      </header>
+
+      {orderQuery.isLoading ? <div className="mt-12 rounded-[28px] border border-[#e9ece5] bg-white p-10 text-center text-sm text-[#899990]">Loading your order…</div>
+        : !order ? <main className="mt-12 rounded-[28px] border border-[#e9ece5] bg-white p-8 text-center sm:p-12"><span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#f4f1e9] text-[#78907d]"><ShoppingBag size={23} /></span><h1 className="mt-4 font-heading text-xl font-semibold text-[#214b31]">We couldn’t find that order</h1><p className="mt-2 text-sm leading-6 text-[#89978e]">Open the order confirmation from checkout or return to the menu to start a new order.</p><a href="/" className="mt-5 inline-flex rounded-full bg-[#176b3a] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#12542e]">Explore the menu</a></main>
+          : <main className="mt-8">
+            <section className="rounded-[28px] bg-[#eaf3e9] p-6 sm:p-9">
+              <span className="grid size-12 place-items-center rounded-2xl bg-white text-[#24764d]"><Check size={23} /></span>
+              <p className="mt-5 text-xs font-medium uppercase tracking-[.16em] text-[#73947d]">Order received</p>
+              <h1 className="mt-1 font-heading text-3xl font-semibold tracking-[-.04em] text-[#214b31] sm:text-4xl">Thanks for your order</h1>
+              <p className="mt-2 max-w-lg text-sm leading-6 text-[#71857a]">We’ve saved your order. We’ll arrange your {order.payment_method === 'cash' ? 'cash on delivery' : 'Mobile Money'} payment with you.</p>
+              <div className="mt-5 flex flex-wrap items-center gap-2"><span className="rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-medium text-[#50715a]">Order #{order.id.slice(0, 3).toUpperCase()}</span><span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-semibold text-[#50715a]"><Clock3 size={13} />10–15 min</span><span className="rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-medium capitalize text-[#50715a]">{order.status.replace(/_/g, ' ')}</span><a href="/" className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#176b3a] px-3 text-[11px] font-semibold text-white transition hover:bg-[#12542e]">Order more <ArrowRight size={13} /></a></div>
+            </section>
+
+            <div className="mt-5 grid gap-5 md:grid-cols-[1fr_280px]">
+              <section className="rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-6">
+                <h2 className="font-heading text-base font-semibold text-[#314c35]">Your drinks</h2>
+                <div className="mt-4 grid gap-4">{order.order_items.map((item) => <div key={item.id} className="flex items-center justify-between gap-4"><div className="min-w-0"><p className="truncate text-sm font-semibold text-[#314c35]">{item.drink_name}</p><p className="mt-1 text-xs text-[#89978e]">{item.size ? `${item.size === 'standard' ? 'Standard' : 'Large'} · ` : ''}Qty {item.quantity} · {currency(item.unit_price_ugx)} each</p></div><p className="shrink-0 text-sm font-medium text-[#506c59]">{currency(item.unit_price_ugx * item.quantity)}</p></div>)}</div>
+                <div className="my-4 border-t border-dashed border-[#e5e9e2]" />
+                <div className="flex justify-between text-sm font-semibold text-[#314c35]"><span>Drinks subtotal</span><span>{currency(order.subtotal_ugx)}</span></div>
+              </section>
+
+              <aside className="h-fit rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-6">
+                <div className="flex items-center gap-2"><MapPin size={17} className="text-[#438666]" /><h2 className="font-heading text-base font-semibold text-[#314c35]">Delivery details</h2></div>
+                <p className="mt-4 text-sm font-semibold text-[#314c35]">{order.delivery_neighborhood}</p>
+                <p className="mt-1 text-xs leading-5 text-[#71857a]">{order.building_name} · Floor {order.floor} · Room {order.room_number}</p>
+                <p className="mt-3 text-xs text-[#71857a]">{order.delivery_phone}</p>
+                <div className="my-4 border-t border-dashed border-[#e5e9e2]" />
+                <p className="text-xs font-semibold text-[#314c35]">{order.payment_method === 'cash' ? 'Cash on delivery' : 'Mobile Money'}</p>
+                {order.payment_method === 'mobile-money' && <div className="mt-2 text-xs leading-5 text-[#71857a]">{settingsQuery.data?.mtn_mobile_money && <p>MTN MoMo: <span className="font-semibold text-[#40574a]">{settingsQuery.data.mtn_mobile_money}</span></p>}{settingsQuery.data?.airtel_money && <p>Airtel Money: <span className="font-semibold text-[#40574a]">{settingsQuery.data.airtel_money}</span></p>}{!settingsQuery.data?.mtn_mobile_money && !settingsQuery.data?.airtel_money && <p>We’ll share the payment number with you shortly.</p>}</div>}
+              </aside>
+            </div>
+            <p className="mt-5 text-center text-[11px] text-[#94a098]">Placed {new Date(order.created_at).toLocaleString('en-UG', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+          </main>}
+    </div>
+    <FloatingNav active="home" />
+  </div>
+}
