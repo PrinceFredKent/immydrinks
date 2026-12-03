@@ -29,6 +29,7 @@ import { fetchStoreSettings, saveStoreSettings } from '@/lib/storeSettings'
 import { supabase } from '@/lib/supabase'
 import FloatingNav from '@/components/FloatingNav'
 import DrinkImage from '@/components/DrinkImage'
+import ConfirmDialog from '@/components/ConfirmDialog'
 
 type FormState = {
   name: string
@@ -134,6 +135,7 @@ function AdminCatalogPageContent() {
   const [editingId, setEditingId] = useState<number | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [notice, setNotice] = useState('')
+  const [drinkToDelete, setDrinkToDelete] = useState<Drink | null>(null)
 
   const drinksQuery = useQuery({ queryKey: ['drinks', 'admin'], queryFn: () => fetchDrinks(true) })
   const drinks = drinksQuery.data ?? emptyDrinks
@@ -321,7 +323,7 @@ function AdminCatalogPageContent() {
                   <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#edf3eb] text-[#75a081]">{drink.image_path ? <DrinkImage path={drink.image_path} alt="" className="h-full w-full object-cover" /> : <ImageIcon size={19} />}</div>
                   <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-sm font-semibold text-[#314c35]">{drink.name}</h3><span className={`rounded-full px-2 py-0.5 text-[9px] font-medium ${drink.is_available ? 'bg-[#eaf4eb] text-[#4d805d]' : 'bg-[#f2f2ef] text-[#869087]'}`}>{drink.is_available ? 'Available' : 'Hidden'}</span>{drink.show_on_homepage && <span className="rounded-full bg-[#f8f0da] px-2 py-0.5 text-[9px] font-medium text-[#92733c]">Homepage</span>}</div><p className="mt-1 line-clamp-2 text-[11px] text-[#89978e]">{drink.category}{drink.description ? ` · ${drink.description}` : ''}</p></div>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#edf0ea] pt-3"><p className="text-xs font-semibold text-[#506c59]">{drink.has_sizes && drink.large_price_ugx != null ? `Standard ${currency(drink.price_ugx)} · Large ${currency(drink.large_price_ugx)}` : currency(drink.price_ugx)}</p><div className="flex shrink-0 items-center gap-1"><button onClick={() => availabilityMutation.mutate({ id: drink.id, available: !drink.is_available })} title={drink.is_available ? 'Hide from storefront' : 'Show from storefront'} aria-label={drink.is_available ? 'Hide drink' : 'Show drink'} className="grid size-8 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]">{drink.is_available ? <Check size={15} /> : <X size={15} />}</button><button onClick={() => startEdit(drink)} aria-label={`Edit ${drink.name}`} className="grid size-8 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]"><Pencil size={14} /></button><button onClick={() => { if (window.confirm(`Remove ${drink.name} from your menu?`)) deleteMutation.mutate(drink) }} aria-label={`Remove ${drink.name}`} className="grid size-8 place-items-center rounded-full text-[#a18a83] transition hover:bg-[#fff0ec] hover:text-[#a44f3b]"><Trash2 size={14} /></button></div></div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#edf0ea] pt-3"><p className="text-xs font-semibold text-[#506c59]">{drink.has_sizes && drink.large_price_ugx != null ? `Standard ${currency(drink.price_ugx)} · Large ${currency(drink.large_price_ugx)}` : currency(drink.price_ugx)}</p><div className="flex shrink-0 items-center gap-1"><button onClick={() => availabilityMutation.mutate({ id: drink.id, available: !drink.is_available })} title={drink.is_available ? 'Hide from storefront' : 'Show from storefront'} aria-label={drink.is_available ? 'Hide drink' : 'Show drink'} className="grid size-8 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]">{drink.is_available ? <Check size={15} /> : <X size={15} />}</button><button onClick={() => startEdit(drink)} aria-label={`Edit ${drink.name}`} className="grid size-8 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]"><Pencil size={14} /></button><button onClick={() => setDrinkToDelete(drink)} aria-label={`Remove ${drink.name}`} className="grid size-8 place-items-center rounded-full text-[#a18a83] transition hover:bg-[#fff0ec] hover:text-[#a44f3b]"><Trash2 size={14} /></button></div></div>
               </article>)}
             </div>}
         </section>
@@ -330,6 +332,7 @@ function AdminCatalogPageContent() {
         <StoreSettingsPanel />
         <p className="mt-5 text-center text-[11px] text-[#a0aaa3]">Drink details and photos are saved in your Supabase project.</p>
       </main>
+      <ConfirmDialog open={Boolean(drinkToDelete)} eyebrow="Menu inventory" title="Remove this drink?" description={drinkToDelete ? `${drinkToDelete.name} will be removed from your menu and storefront.` : ''} confirmLabel="Remove drink" cancelLabel="Keep drink" onConfirm={() => { if (drinkToDelete) deleteMutation.mutate(drinkToDelete); setDrinkToDelete(null) }} onClose={() => setDrinkToDelete(null)} />
       <FloatingNav active="home" />
     </div>
   )

@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import { ArrowRight, Check, Clock3, MapPin, PackageCheck, RefreshCw, ShoppingBag } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
+import { ArrowRight, Check, Clock3, LoaderCircle, MapPin, PackageCheck, RefreshCw, ShoppingBag, XCircle } from 'lucide-react'
 import FloatingNav from '@/components/FloatingNav'
+import ConfirmDialog from '@/components/ConfirmDialog'
 import { supabase } from '@/lib/supabase'
 
 type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'out_for_delivery' | 'completed' | 'cancelled'
@@ -24,6 +25,8 @@ type Account = { id: string; email: string }
 const currency = (amount: number) => `UGX ${amount.toLocaleString('en-UG')}`
 const statuses: OrderStatus[] = ['pending', 'confirmed', 'preparing', 'out_for_delivery', 'completed']
 const labels = ['Received', 'Confirmed', 'Preparing', 'On the way', 'Completed']
+type OrderFilter = 'all' | 'active' | 'past'
+const canCancelOrder = (status: OrderStatus) => ['pending', 'confirmed', 'preparing'].includes(status)
 const statusText: Record<OrderStatus, string> = {
   pending: 'Received',
   confirmed: 'Confirmed',
@@ -52,7 +55,7 @@ async function fetchOrders(userId: string): Promise<CustomerOrder[]> {
   return (data ?? []) as unknown as CustomerOrder[]
 }
 
-function OrderCard({ order }: { order: CustomerOrder }) {
+function OrderCard({ order, onCancel, cancelling }: { order: CustomerOrder; onCancel: (order: CustomerOrder) => void; cancelling: boolean }) {
   const isCancelled = order.status === 'cancelled'
   const currentStep = Math.max(0, statuses.indexOf(order.status))
 
@@ -68,17 +71,21 @@ function OrderCard({ order }: { order: CustomerOrder }) {
 
     <div className="grid gap-5 px-5 py-5 sm:px-6 md:grid-cols-[1fr_230px]">
       <div><h3 className="text-xs font-semibold text-[#5d7165]">Your drinks</h3><ul className="mt-3 grid gap-3">{order.order_items.map((item) => <li key={item.id} className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-medium text-[#314c35]">{item.quantity} × {item.drink_name}{item.flavor ? " · " + item.flavor : ""}</p><p className="mt-0.5 text-[11px] text-[#89978e]">{item.size ? `${item.size === 'standard' ? 'Standard' : 'Large'} · ` : ''}{currency(item.unit_price_ugx)} each</p></div><p className="shrink-0 text-xs font-medium text-[#506c59]">{currency(item.unit_price_ugx * item.quantity)}</p></li>)}</ul></div>
-      <div className="rounded-2xl bg-[#fafbf8] p-4"><div className="flex items-center gap-2 text-xs font-semibold text-[#40574a]"><MapPin size={14} className="text-[#438666]" />Delivery address</div><p className="mt-2 text-xs font-medium text-[#314c35]">{order.delivery_neighborhood} · {order.building_name}</p><p className="mt-1 text-[11px] text-[#89978e]">Floor {order.floor} · Room {order.room_number}</p><p className="mt-2 text-[11px] text-[#71857a]">{order.delivery_phone}</p><div className="mt-3 flex items-center gap-1.5 border-t border-[#e8ece5] pt-3 text-[10px] text-[#71857a]"><ShoppingBag size={12} />{order.payment_method === 'cash' ? 'Cash on delivery' : 'Mobile Money'}<span className="ml-auto inline-flex items-center gap-1 rounded-full bg-[#eaf3e9] px-2 py-1 font-medium text-[#52795b]"><Clock3 size={11} />10–15 min</span></div></div>
+      <div className="order-delivery-panel rounded-2xl bg-[#fafbf8] p-4"><div className="flex items-center gap-2 text-xs font-semibold text-[#40574a]"><MapPin size={14} className="text-[#438666]" />Delivery address</div><p className="mt-2 text-xs font-medium text-[#314c35]">{[order.delivery_neighborhood, order.building_name].filter(Boolean).join(' · ') || 'Address on file'}</p>{(order.floor || order.room_number) && <p className="mt-1 text-[11px] text-[#89978e]">{[order.floor && `Floor ${order.floor}`, order.room_number && `Room ${order.room_number}`].filter(Boolean).join(' · ')}</p>}<p className="mt-2 text-[11px] text-[#71857a]">{order.delivery_phone}</p><div className="mt-3 flex items-center gap-1.5 border-t border-[#e8ece5] pt-3 text-[10px] text-[#71857a]"><ShoppingBag size={12} />{order.payment_method === 'cash' ? 'Cash on delivery' : 'Mobile Money'}<span className="ml-auto inline-flex items-center gap-1 rounded-full bg-[#eaf3e9] px-2 py-1 font-medium text-[#52795b]"><Clock3 size={11} />10–15 min</span></div></div>
     </div>
 
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf0ea] px-5 py-3 sm:px-6">
       <p className="text-[11px] text-[#89978e]">{isCancelled ? 'This order was cancelled.' : order.status === 'completed' ? 'Thanks for ordering with Immy Drinks.' : 'We’ll keep this status updated as your order progresses.'}</p>
-      <a href={`/order-confirmation?order_id=${encodeURIComponent(order.id)}`} className="inline-flex items-center gap-1.5 rounded-full border border-[#e2e9e1] px-3.5 py-2 text-[11px] font-semibold text-[#4b7057] transition hover:bg-[#f2f6f0]">Order details <ArrowRight size={13} /></a>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => onCancel(order)} disabled={!canCancelOrder(order.status) || cancelling} title={order.status === 'out_for_delivery' ? 'Orders can’t be cancelled once they’re on the way.' : undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition ${canCancelOrder(order.status) ? 'border-[#eadbd6] text-[#9b5140] hover:bg-[#fff1ed]' : 'cursor-not-allowed border-[#e7e9e5] text-[#9aa49d] opacity-70'}`}>{cancelling ? <LoaderCircle size={13} className="animate-spin" /> : <XCircle size={13} />}{isCancelled ? 'Cancelled' : order.status === 'out_for_delivery' ? 'On the way' : canCancelOrder(order.status) ? 'Cancel order' : 'Can’t cancel'}</button>
+        <a href={`/order-confirmation?order_id=${encodeURIComponent(order.id)}`} className="inline-flex items-center gap-1.5 rounded-full border border-[#e2e9e1] px-3.5 py-2 text-[11px] font-semibold text-[#4b7057] transition hover:bg-[#f2f6f0]">Order details <ArrowRight size={13} /></a>
+      </div>
     </div>
   </article>
 }
 
 export default function MyOrdersPage() {
+  const queryClient = useQueryClient()
   const accountQuery = useQuery({ queryKey: ['orders-account'], queryFn: fetchAccount, retry: false })
   const account = accountQuery.data
   const ordersQuery = useQuery({
@@ -88,11 +95,49 @@ export default function MyOrdersPage() {
     refetchInterval: 30_000,
   })
   const [refreshing, setRefreshing] = useState(false)
+  const [filter, setFilter] = useState<OrderFilter>('all')
+  const [cancelDialogOrder, setCancelDialogOrder] = useState<CustomerOrder | null>(null)
+  const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data])
+  const activeCount = orders.filter((order) => !['completed', 'cancelled'].includes(order.status)).length
+  const completedCount = orders.filter((order) => order.status === 'completed').length
+  const filteredOrders = useMemo(() => orders.filter((order) => {
+    if (filter === 'active') return !['completed', 'cancelled'].includes(order.status)
+    if (filter === 'past') return ['completed', 'cancelled'].includes(order.status)
+    return true
+  }), [filter, orders])
+  const cancelMutation = useMutation({
+    mutationFn: async (order: CustomerOrder) => {
+      if (!supabase) throw new Error('Supabase is not configured.')
+      const { data, error } = await supabase.from('orders')
+        .update({ status: 'cancelled' })
+        .eq('id', order.id)
+        .eq('status', order.status)
+        .select('id')
+        .maybeSingle()
+      if (error) throw error
+      if (!data) throw new Error('This order has already moved forward. Refresh the page to see its latest status.')
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['my-orders', account?.id] }),
+  })
+
+  function requestCancel(order: CustomerOrder) {
+    if (!canCancelOrder(order.status)) return
+    setCancelDialogOrder(order)
+  }
+
+  function confirmCancelOrder() {
+    if (!cancelDialogOrder || !canCancelOrder(cancelDialogOrder.status)) return
+    cancelMutation.mutate(cancelDialogOrder)
+    setCancelDialogOrder(null)
+  }
 
   async function refreshOrders() {
     setRefreshing(true)
-    await ordersQuery.refetch()
-    setRefreshing(false)
+    try {
+      await ordersQuery.refetch()
+    } finally {
+      setRefreshing(false)
+    }
   }
 
   return <div className="min-h-screen bg-[#fffbf4] px-5 pb-32 text-[#26352a] sm:px-8">
@@ -107,9 +152,20 @@ export default function MyOrdersPage() {
             : !account ? <section className="mt-7 rounded-[24px] border border-[#e9ece5] bg-white p-7 sm:p-9"><span className="grid size-12 place-items-center rounded-2xl bg-[#e7f1e8] text-[#438666]"><PackageCheck size={21} /></span><h2 className="mt-4 font-heading text-xl font-semibold text-[#314c35]">Sign in to see your orders</h2><p className="mt-2 max-w-lg text-sm leading-6 text-[#89978e]">Your orders will appear here after you sign in with the account you used at checkout.</p><a href="/signup" className="mt-5 inline-flex rounded-full bg-[#176b3a] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#12542e]">Sign in</a></section>
               : ordersQuery.isLoading ? <div className="mt-7 rounded-[24px] border border-[#e9ece5] bg-white p-10 text-center text-sm text-[#899990]">Loading your orders…</div>
                 : ordersQuery.isError ? <div role="alert" className="mt-7 rounded-[24px] border border-[#e9ece5] bg-white p-6 text-sm text-[#9b5140]">We couldn’t load your orders: {ordersQuery.error.message}</div>
-                  : ordersQuery.data?.length ? <div className="mt-7 grid gap-4">{ordersQuery.data.map((order) => <OrderCard key={order.id} order={order} />)}</div>
+                  : orders.length ? <>
+                    <section aria-label="Order totals" className="mt-7 grid grid-cols-3 gap-2 sm:gap-3">
+                      {[['All orders', orders.length], ['In progress', activeCount], ['Completed', completedCount]].map(([label, count]) => <div key={label} className="rounded-2xl border border-[#e9ece5] bg-white p-3 sm:p-4"><p className="text-[10px] text-[#89978e] sm:text-xs">{label}</p><p className="mt-1 font-heading text-xl font-semibold text-[#314c35] sm:text-2xl">{count}</p></div>)}
+                    </section>
+                    <div className="mt-5 flex w-fit max-w-full gap-1 rounded-full border border-[#e8ece5] bg-white p-1" role="group" aria-label="Filter orders">
+                      {([['all', 'All'], ['active', 'In progress'], ['past', 'Past orders']] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={`rounded-full px-3 py-2 text-[11px] font-medium transition sm:px-4 ${filter === value ? 'bg-[#176b3a] text-white shadow-sm' : 'text-[#62766b] hover:bg-[#f1f6f1]'}`}>{label}<span className={`ml-1.5 ${filter === value ? 'text-white/75' : 'text-[#93a097]'}`}>{value === 'all' ? orders.length : value === 'active' ? activeCount : orders.length - activeCount}</span></button>)}
+                    </div>
+                    {cancelMutation.isError && <p role="alert" className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">{cancelMutation.error.message}</p>}
+                    {filteredOrders.length ? <div className="mt-4 grid gap-4">{filteredOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} />)}</div>
+                      : <section className="mt-4 rounded-[24px] border border-dashed border-[#d9e3da] bg-white/60 px-6 py-10 text-center"><p className="font-heading text-base font-semibold text-[#314c35]">No {filter === 'active' ? 'orders in progress' : 'past orders'}</p><p className="mt-1 text-sm text-[#89978e]">{filter === 'active' ? 'New orders will show up here as soon as they’re placed.' : 'Completed and cancelled orders will appear here.'}</p></section>}
+                  </>
                     : <section className="mt-7 grid min-h-[300px] place-items-center rounded-[24px] border border-dashed border-[#d9e3da] bg-white/60 px-6 text-center"><div><span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#e7f1e8] text-[#4b8a65]"><PackageCheck size={23} /></span><h2 className="mt-4 font-heading text-lg font-semibold text-[#314c35]">No orders yet</h2><p className="mt-1 text-sm text-[#89978e]">When you place an order, you can track it here.</p><a href="/#menu" className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#176b3a] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#12542e]">Browse drinks <ArrowRight size={14} /></a></div></section>}
       </main>
+      <ConfirmDialog open={Boolean(cancelDialogOrder)} eyebrow={cancelDialogOrder ? `Order #${cancelDialogOrder.id.slice(0, 3).toUpperCase()}` : undefined} title="Cancel this order?" description="Your order will be cancelled and moved to past orders. You can’t undo this action." confirmLabel="Cancel order" cancelLabel="Keep order" onConfirm={confirmCancelOrder} onClose={() => setCancelDialogOrder(null)} />
       <FloatingNav active="profile" />
     </div>
   </div>
