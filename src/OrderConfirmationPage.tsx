@@ -56,7 +56,7 @@ export default function OrderConfirmationPage() {
               <span className="grid size-12 place-items-center rounded-2xl bg-white text-[#24764d]"><Check size={23} /></span>
               <p className="mt-5 text-xs font-medium uppercase tracking-[.16em] text-[#73947d]">Order received</p>
               <h1 className="mt-1 font-heading text-3xl font-semibold tracking-[-.04em] text-[#214b31] sm:text-4xl">Thanks for your order</h1>
-              <p className="mt-2 max-w-lg text-sm leading-6 text-[#71857a]">We’ve saved your order. We’ll arrange your {order.payment_method === 'cash' ? 'cash on delivery' : 'Mobile Money'} payment with you.</p>
+              <p className="mt-2 max-w-lg text-sm leading-6 text-[#71857a]">We’ve saved your order. We’ll coordinate your payment with you.</p>
               <div className="mt-5 flex flex-wrap items-center gap-2"><span className="rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-medium text-[#50715a]">Order #{order.id.slice(0, 3).toUpperCase()}</span><span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-semibold text-[#50715a]"><Clock3 size={13} />10–15 min</span><span className="rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-medium capitalize text-[#50715a]">{order.status.replace(/_/g, ' ')}</span></div>
               <div className="mt-4 flex flex-wrap items-center gap-2"><a href="/orders" className="inline-flex h-9 items-center gap-2 rounded-full bg-[#176b3a] px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-[#12542e]"><Clock3 size={14} />Track order <ArrowRight size={13} /></a><a href="/" className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#cdddcf] bg-white/70 px-4 text-xs font-semibold text-[#42634f] transition hover:bg-white">Order more <ArrowRight size={13} /></a></div>
             </section>
@@ -75,7 +75,7 @@ export default function OrderConfirmationPage() {
                 <p className="mt-1 text-xs leading-5 text-[#71857a]">{order.building_name} · Floor {order.floor} · Room {order.room_number}</p>
                 <p className="mt-3 text-xs text-[#71857a]">{order.delivery_phone}</p>
                 <div className="my-4 border-t border-dashed border-[#e5e9e2]" />
-                <p className="text-xs font-semibold text-[#314c35]">{order.payment_method === 'cash' ? 'Cash on delivery' : 'Mobile Money'}</p>
+                <p className="text-xs font-semibold text-[#314c35]">{order.payment_method === 'cash' ? 'Cash' : 'Mobile Money'}</p>
                 {order.payment_method === 'mobile-money' && <div className="mt-2 text-xs leading-5 text-[#71857a]">{settingsQuery.data?.mtn_mobile_money && <p>MTN MoMo: <span className="font-semibold text-[#40574a]">{settingsQuery.data.mtn_mobile_money}</span></p>}{settingsQuery.data?.airtel_money && <p>Airtel Money: <span className="font-semibold text-[#40574a]">{settingsQuery.data.airtel_money}</span></p>}{!settingsQuery.data?.mtn_mobile_money && !settingsQuery.data?.airtel_money && <p>We’ll share the payment number with you shortly.</p>}</div>}
               </aside>
             </div>

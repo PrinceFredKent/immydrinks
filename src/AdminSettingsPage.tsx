@@ -1,0 +1,77 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, Check, Clock3, LoaderCircle, MapPin, Save, ShieldCheck, Smartphone } from 'lucide-react'
+import FloatingNav from '@/components/FloatingNav'
+import { fetchStoreSettings, saveStoreSettings, type StoreSettings } from '@/lib/storeSettings'
+import { supabase } from '@/lib/supabase'
+
+async function fetchSettingsAdminAccess() {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw error
+  const user = data.session?.user
+  return { signedIn: Boolean(user), isAdmin: user?.app_metadata?.role === 'admin' }
+}
+
+function SettingsForm({ initialSettings }: { initialSettings: StoreSettings }) {
+  const queryClient = useQueryClient()
+  const [mtn, setMtn] = useState(initialSettings.mtn_mobile_money)
+  const [airtel, setAirtel] = useState(initialSettings.airtel_money)
+  const saveMutation = useMutation({
+    mutationFn: () => saveStoreSettings({ mtn_mobile_money: mtn.trim(), airtel_money: airtel.trim() }),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['store-settings'] }) },
+  })
+
+  return <form onSubmit={(event) => { event.preventDefault(); saveMutation.mutate() }} className="grid gap-5 p-5 sm:grid-cols-2 sm:p-7">
+    <label className="grid gap-2 text-xs font-semibold text-[#526b5b]">MTN Mobile Money number
+      <input type="tel" autoComplete="tel" value={mtn} onChange={(event) => setMtn(event.target.value)} placeholder="e.g. 0770 000 000" className="h-12 rounded-xl border border-[#e2e8e0] bg-[#fffefa] px-3.5 text-sm font-normal text-[#2c4934] outline-none transition focus:border-[#81ae8d] focus:ring-4 focus:ring-[#176b3a]/10" />
+    </label>
+    <label className="grid gap-2 text-xs font-semibold text-[#526b5b]">Airtel Money number
+      <input type="tel" autoComplete="tel" value={airtel} onChange={(event) => setAirtel(event.target.value)} placeholder="e.g. 0750 000 000" className="h-12 rounded-xl border border-[#e2e8e0] bg-[#fffefa] px-3.5 text-sm font-normal text-[#2c4934] outline-none transition focus:border-[#81ae8d] focus:ring-4 focus:ring-[#176b3a]/10" />
+    </label>
+    <p className="text-xs leading-5 text-[#819086] sm:col-span-2">These business numbers are shown to customers who select Mobile Money at checkout. Only enter numbers used to receive store payments.</p>
+    {saveMutation.isError && <p role="alert" className="rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140] sm:col-span-2">Couldn’t save settings: {saveMutation.error.message}</p>}
+    {saveMutation.isSuccess && <p role="status" className="inline-flex items-center gap-2 text-xs font-medium text-[#4f7758] sm:col-span-2"><Check size={15} />Payment numbers saved to Supabase.</p>}
+    <div className="flex justify-end sm:col-span-2"><button type="submit" disabled={saveMutation.isPending} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-5 text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:cursor-wait disabled:opacity-60">{saveMutation.isPending ? <><LoaderCircle size={16} className="animate-spin" />Saving…</> : <><Save size={16} />Save payment numbers</>}</button></div>
+  </form>
+}
+
+function AccessMessage({ signedIn, error }: { signedIn: boolean; error?: string }) {
+  return <div className="min-h-screen bg-[#fffbf4] px-5 pb-32 text-[#263d32] sm:px-8"><main className="mx-auto max-w-[720px] pt-20 sm:pt-28"><section className="rounded-[26px] border border-[#e9ece5] bg-white p-7 sm:p-10"><span className="grid size-12 place-items-center rounded-2xl bg-[#edf4ed] text-[#438666]"><ShieldCheck size={21} /></span><p className="mt-5 text-xs font-medium uppercase tracking-[.15em] text-[#83a18d]">Store management</p><h1 className="mt-2 font-heading text-2xl font-semibold text-[#214b31]">Administrator access required</h1><p className="mt-2 text-sm leading-6 text-[#89978e]">{error || (signedIn ? 'This account does not have the store administrator role.' : 'Sign in with the administrator account to manage store settings.')}</p><a href={signedIn ? '/profile' : '/signup'} className="mt-5 inline-flex rounded-full bg-[#176b3a] px-5 py-3 text-xs font-semibold text-white">{signedIn ? 'Back to profile' : 'Sign in'}</a></section></main><FloatingNav active="home" /></div>
+}
+
+export default function AdminSettingsPage() {
+  const accessQuery = useQuery({ queryKey: ['catalog-admin-access'], queryFn: fetchSettingsAdminAccess, retry: false })
+  const settingsQuery = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings, enabled: accessQuery.data?.isAdmin === true })
+
+  if (accessQuery.isLoading) return <div className="grid min-h-screen place-items-center bg-[#fffbf4] px-5 pb-28 text-sm text-[#899990]">Checking administrator access…<FloatingNav active="home" /></div>
+  if (accessQuery.isError || !accessQuery.data?.isAdmin) return <AccessMessage signedIn={accessQuery.data?.signedIn ?? false} error={accessQuery.isError ? accessQuery.error.message : undefined} />
+
+  return <div className="min-h-screen bg-[#fffbf4] px-5 pb-32 text-[#263d32] sm:px-8">
+    <div className="mx-auto max-w-[1180px]">
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e8ebe4] py-5 sm:py-7">
+        <a href="/" className="flex items-center gap-3 text-sm font-semibold tracking-tight text-[#2c4934]"><img src="/immy-drinks-logo.png" alt="" className="size-11 shrink-0 object-contain" /><span>Immy Drinks</span><span className="ml-1 rounded-full bg-[#eef4ee] px-2.5 py-1 text-[10px] font-medium text-[#4a7459]">ADMIN</span></a>
+        <nav aria-label="Admin pages" className="flex flex-wrap gap-2"><a href="/admin" className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e4e9e2] bg-white px-4 text-xs font-medium text-[#587064] transition hover:bg-[#f1f6f1]"><ArrowLeft size={14} />Drinks</a><a href="/admin/orders" className="inline-flex h-10 items-center rounded-full border border-[#e4e9e2] bg-white px-4 text-xs font-medium text-[#587064] transition hover:bg-[#f1f6f1]">Orders</a></nav>
+      </header>
+
+      <main className="mx-auto max-w-[980px] pb-6 pt-8 sm:pt-12">
+        <div><p className="text-xs font-medium uppercase tracking-[.16em] text-[#83a18d]">Store configuration</p><h1 className="mt-2 font-heading text-3xl font-semibold tracking-[-.04em] text-[#214b31] sm:text-4xl">Admin settings</h1><p className="mt-2 text-sm text-[#7e8e84]">Manage the payment details customers see when placing an order.</p></div>
+
+        <section className="mt-7 overflow-hidden rounded-[26px] border border-[#e9ece5] bg-white shadow-[0_10px_32px_rgba(41,75,60,.04)]">
+          <div className="flex items-center gap-3 border-b border-[#edf0ea] px-5 py-5 sm:px-7"><span className="grid size-11 place-items-center rounded-2xl bg-[#e7f1e8] text-[#438666]"><Smartphone size={19} /></span><div><h2 className="font-heading text-base font-semibold text-[#314c35]">Mobile Money numbers</h2><p className="mt-1 text-xs text-[#89978e]">Business receiving numbers for checkout</p></div></div>
+          {settingsQuery.isLoading && <div className="grid min-h-36 place-items-center text-sm text-[#89978e]"><span className="inline-flex items-center gap-2"><LoaderCircle size={16} className="animate-spin" />Loading saved settings…</span></div>}
+          {settingsQuery.isError && <p role="alert" className="m-5 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs leading-5 text-[#9b5140] sm:m-7">Couldn’t load settings: {settingsQuery.error.message}. Confirm <code>supabase/store-settings.sql</code> has been run in your Supabase project, then reload.</p>}
+          {settingsQuery.data && <SettingsForm key={settingsQuery.dataUpdatedAt} initialSettings={settingsQuery.data} />}
+        </section>
+
+        <section className="mt-5 rounded-[26px] border border-[#e9ece5] bg-white p-5 sm:p-7">
+          <div className="flex items-center gap-3"><span className="grid size-11 place-items-center rounded-2xl bg-[#f3f5ee] text-[#66836d]"><MapPin size={19} /></span><div><h2 className="font-heading text-base font-semibold text-[#314c35]">Delivery overview</h2><p className="mt-1 text-xs text-[#89978e]">Current storefront delivery information</p></div></div>
+          <div className="mt-5 grid gap-3 sm:grid-cols-3"><div className="rounded-2xl bg-[#f8faf6] p-4"><p className="text-[10px] font-medium uppercase tracking-wide text-[#91a096]">Estimated duration</p><p className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-[#405c47]"><Clock3 size={14} className="text-[#438666]" />10–15 min</p></div><div className="rounded-2xl bg-[#f8faf6] p-4"><p className="text-[10px] font-medium uppercase tracking-wide text-[#91a096]">Service streets</p><p className="mt-1 text-sm font-semibold text-[#405c47]">Nasser Road · Nkrumah</p></div><div className="rounded-2xl bg-[#f8faf6] p-4"><p className="text-[10px] font-medium uppercase tracking-wide text-[#91a096]">Mobile Money minimum</p><p className="mt-1 text-sm font-semibold text-[#405c47]">UGX 5,000</p></div></div>
+          <p className="mt-4 text-[11px] leading-5 text-[#94a098]">These are the current storefront rules. They are shown here for reference and are not editable from this page.</p>
+        </section>
+        <p className="mt-5 text-center text-[11px] text-[#a0aaa3]">Store settings are saved in your Supabase project.</p>
+      </main>
+    </div>
+    <FloatingNav active="profile" />
+  </div>
+}

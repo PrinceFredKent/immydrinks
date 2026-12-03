@@ -4,11 +4,13 @@ import JuiceLoader from './components/JuiceLoader'
 
 const App = lazy(() => import('./App.tsx'))
 const AdminPage = lazy(() => import('./AdminPage.tsx'))
+const AdminSettingsPage = lazy(() => import('./AdminSettingsPage.tsx'))
 const CartPage = lazy(() => import('./CartPage.tsx'))
 const CheckoutPage = lazy(() => import('./CheckoutPage.tsx'))
 const SignUpPage = lazy(() => import('./SignUpPage.tsx'))
 const OrderConfirmationPage = lazy(() => import('./OrderConfirmationPage.tsx'))
 const AdminOrdersPage = lazy(() => import('./AdminOrdersPage.tsx'))
+const AdminOrderDetailsPage = lazy(() => import('./AdminOrderDetailsPage.tsx'))
 const ProfilePage = lazy(() => import('./ProfilePage.tsx'))
 const MyOrdersPage = lazy(() => import('./MyOrdersPage.tsx'))
 
@@ -30,6 +32,9 @@ export default function ApplicationRoutes() {
       const destination = new URL(link.href, window.location.href)
       if (destination.origin !== window.location.origin) return
       if (destination.pathname === window.location.pathname && destination.hash) return
+      // Admin settings is a dedicated route and should also work when opened
+      // directly from a deep link on static hosts such as Cloudflare Pages.
+      if (destination.pathname.replace(/\/$/, '') === '/admin/settings' || destination.pathname.startsWith('/admin/orders/')) return
       event.preventDefault()
       window.history.pushState({}, '', destination)
       setCurrentPath(readPath())
@@ -82,7 +87,9 @@ export default function ApplicationRoutes() {
   }, [isAuthPage])
 
   const page = isAuthPage ? <SignUpPage />
-    : currentPath === '/admin/orders' ? <AdminOrdersPage />
+    : currentPath.startsWith('/admin/orders/') ? <AdminOrderDetailsPage />
+      : currentPath === '/admin/orders' ? <AdminOrdersPage />
+      : currentPath === '/admin/settings' ? <AdminSettingsPage />
       : currentPath === '/admin' ? <AdminPage />
         : currentPath === '/orders' ? <MyOrdersPage />
           : currentPath === '/profile' ? <ProfilePage />

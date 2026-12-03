@@ -9,7 +9,6 @@ import {
   LoaderCircle,
   Pencil,
   Search,
-  Smartphone,
   Trash2,
   Upload,
   X,
@@ -25,11 +24,11 @@ import {
   type DrinkCategory,
   type DrinkFlavor,
 } from '@/lib/drinks'
-import { fetchStoreSettings, saveStoreSettings } from '@/lib/storeSettings'
 import { supabase } from '@/lib/supabase'
 import FloatingNav from '@/components/FloatingNav'
 import DrinkImage from '@/components/DrinkImage'
 import ConfirmDialog from '@/components/ConfirmDialog'
+import ResponsiveSelect from '@/components/ResponsiveSelect'
 
 type FormState = {
   name: string
@@ -95,36 +94,6 @@ function generatedDrinkCopy(name: string, category: DrinkCategory) {
   }
   const description = categoryPhrase[category]
   return { tag: labelByCategory[category], description: cleanName ? `${cleanName}. ${description}` : description }
-}
-
-function StoreSettingsPanel() {
-  const settingsQuery = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings })
-
-  return <details className="mt-7 overflow-hidden rounded-[24px] border border-[#e9ece5] bg-white">
-    <summary className="cursor-pointer list-none px-5 py-4 [&::-webkit-details-marker]:hidden"><span className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-2xl bg-[#e7f1e8] text-[#438666]"><Smartphone size={18} /></span><span><span className="block font-heading text-base font-semibold text-[#314c35]">Store settings</span><span className="mt-0.5 block text-xs text-[#89978e]">Payment numbers shown at checkout</span></span></span></summary>
-    {settingsQuery.isLoading && <p className="border-t border-[#edf0ea] p-5 text-xs text-[#89978e]">Loading saved settings…</p>}
-    {settingsQuery.isError && <p role="alert" className="border-t border-[#edf0ea] p-5 text-xs text-[#9b5140]">Couldn’t load settings: {settingsQuery.error.message}. Run <code>supabase/store-settings.sql</code> in your Supabase SQL editor, then reload.</p>}
-    {settingsQuery.data && <StoreSettingsForm key={settingsQuery.dataUpdatedAt} initialSettings={settingsQuery.data} />}
-  </details>
-}
-
-function StoreSettingsForm({ initialSettings }: { initialSettings: { mtn_mobile_money: string; airtel_money: string } }) {
-  const queryClient = useQueryClient()
-  const [mtn, setMtn] = useState(initialSettings.mtn_mobile_money)
-  const [airtel, setAirtel] = useState(initialSettings.airtel_money)
-  const saveMutation = useMutation({
-    mutationFn: () => saveStoreSettings({ mtn_mobile_money: mtn.trim(), airtel_money: airtel.trim() }),
-    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['store-settings'] }) },
-  })
-
-  return <form onSubmit={(event) => { event.preventDefault(); saveMutation.mutate() }} className="grid gap-4 border-t border-[#edf0ea] p-5 sm:grid-cols-2 sm:p-6">
-      <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">MTN Mobile Money number<input type="tel" autoComplete="tel" value={mtn} onChange={(event) => setMtn(event.target.value)} placeholder="e.g. 0770 000 000" className="h-11 rounded-xl border border-[#e2e8e0] bg-[#fcfdfb] px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label>
-      <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Airtel Money number<input type="tel" autoComplete="tel" value={airtel} onChange={(event) => setAirtel(event.target.value)} placeholder="e.g. 0750 000 000" className="h-11 rounded-xl border border-[#e2e8e0] bg-[#fcfdfb] px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label>
-      {saveMutation.isError && <p role="alert" className="rounded-xl bg-[#fff1ed] px-3 py-2 text-xs text-[#9b5140] sm:col-span-2">Couldn’t save settings: {saveMutation.error.message}</p>}
-      {saveMutation.isSuccess && <p role="status" className="text-xs text-[#4f7758] sm:col-span-2">Payment numbers saved.</p>}
-      <p className="text-[11px] leading-5 text-[#94a098] sm:col-span-2">These numbers are public and appear to customers choosing Mobile Money. Include only business payment numbers.</p>
-      <div className="flex justify-end sm:col-span-2"><button type="submit" disabled={saveMutation.isPending} className="inline-flex h-10 items-center justify-center rounded-full bg-[#176b3a] px-5 text-xs font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-50">{saveMutation.isPending ? 'Saving…' : 'Save settings'}</button></div>
-    </form>
 }
 
 function AdminCatalogPageContent() {
@@ -242,7 +211,7 @@ function AdminCatalogPageContent() {
             <h1 className="mt-2 font-heading text-3xl font-semibold tracking-[-.04em] text-[#214b31] sm:text-4xl">Manage your drinks</h1>
             <p className="mt-2 text-sm text-[#7e8e84]">Add, update, and choose what appears on your storefront.</p>
           </div>
-          <div className="flex flex-wrap gap-2"><a href="/admin/orders" className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[#e4e9e2] bg-white px-5 text-sm font-medium text-[#587064] transition hover:bg-[#f1f6f1]"><ClipboardList size={16} />Orders</a><button onClick={startNewDrink} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-5 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.14)] transition hover:bg-[#12542e]"><CirclePlus size={17} />Add a drink</button></div>
+          <div className="flex flex-wrap gap-2"><a href="/admin/orders" className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[#e4e9e2] bg-white px-5 text-sm font-medium text-[#587064] transition hover:bg-[#f1f6f1]"><ClipboardList size={16} />Orders</a><a href="/admin/settings" onClick={(event) => { event.preventDefault(); window.location.assign('/admin/settings') }} className="inline-flex h-11 items-center justify-center rounded-full border border-[#e4e9e2] bg-white px-5 text-sm font-medium text-[#587064] transition hover:bg-[#f1f6f1]">Settings</a><button onClick={startNewDrink} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-5 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.14)] transition hover:bg-[#12542e]"><CirclePlus size={17} />Add a drink</button></div>
         </div>
 
         <div className="mt-7 grid gap-3 sm:grid-cols-3">
@@ -260,7 +229,7 @@ function AdminCatalogPageContent() {
             <div className="grid min-w-0 gap-4 rounded-2xl border border-[#e8ece5] bg-[#fbfcfa] p-4 sm:col-span-2 sm:grid-cols-2">
               <div className="sm:col-span-2"><p className="text-xs font-semibold uppercase tracking-[.12em] text-[#83a18d]">Drink details</p><p className="mt-1 text-[11px] text-[#89978e]">Start with a clear name and category. We can draft storefront copy for you.</p></div>
               <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Drink name<input required maxLength={100} value={form.name} onChange={(event) => { const name = event.target.value; setForm((current) => ({ ...current, name, ...(current.copyMode === 'auto' ? generatedDrinkCopy(name, current.category) : {}) })) }} placeholder="e.g. Mango smoothie" className="h-11 rounded-xl border border-[#e2e8e0] bg-white px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label>
-              <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Category<select value={form.category} onChange={(event) => { const category = event.target.value as DrinkCategory; setForm((current) => ({ ...current, category, has_sizes: supportsDrinkSizes(category) && current.has_sizes, ...(current.copyMode === 'auto' ? generatedDrinkCopy(current.name, category) : {}) })) }} className="h-11 rounded-xl border border-[#e2e8e0] bg-white px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]">{drinkCategories.map((category) => <option key={category}>{category}</option>)}</select></label>
+              <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Category<ResponsiveSelect value={form.category} ariaLabel="Drink category" onChange={(value) => { const category = value as DrinkCategory; setForm((current) => ({ ...current, category, has_sizes: supportsDrinkSizes(category) && current.has_sizes, ...(current.copyMode === 'auto' ? generatedDrinkCopy(current.name, category) : {}) })) }} className="h-11 rounded-xl border border-[#e2e8e0] bg-white px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" options={drinkCategories.map((category) => ({ value: category, label: category }))} /></label>
             </div>
             {!form.has_sizes && <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Price (UGX)<input required type="number" min="0" step="100" value={form.price_ugx} onChange={(event) => setForm({ ...form, price_ugx: event.target.value })} placeholder="8500" className="h-11 rounded-xl border border-[#e2e8e0] bg-[#fcfdfb] px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label>}
             {supportsDrinkSizes(form.category) && <div className="grid gap-3 rounded-2xl border border-[#e8ece5] bg-[#fbfcfa] p-4 sm:col-span-2">
@@ -310,7 +279,7 @@ function AdminCatalogPageContent() {
             <div><h2 className="font-heading text-base font-semibold text-[#2c4934]">Your drinks</h2><p className="mt-0.5 text-[11px] text-[#8b9a91]">{filteredDrinks.length} {filteredDrinks.length === 1 ? 'item' : 'items'}</p></div>
             <div className="flex gap-2">
               <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full border border-[#e7ebe5] px-3 text-[#93a097] sm:w-56"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search drinks" className="min-w-0 flex-1 bg-transparent text-xs text-[#2c4934] outline-none placeholder:text-[#a4afa8]" /></label>
-              <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)} className="h-10 max-w-40 rounded-full border border-[#e7ebe5] bg-white px-3 text-xs text-[#5e7367] outline-none"><option>All categories</option>{drinkCategories.map((category) => <option key={category}>{category}</option>)}</select>
+              <ResponsiveSelect ariaLabel="Filter drinks by category" value={categoryFilter} onChange={setCategoryFilter} className="h-10 max-w-40 rounded-full border border-[#e7ebe5] bg-white px-3 text-xs text-[#5e7367] outline-none" options={[{ value: 'All categories', label: 'All categories' }, ...drinkCategories.map((category) => ({ value: category, label: category }))]} />
             </div>
           </div>
 
@@ -329,7 +298,6 @@ function AdminCatalogPageContent() {
         </section>
 
         {(notice || availabilityMutation.isError || deleteMutation.isError) && <p role="status" className="mt-4 rounded-xl bg-[#edf5ed] px-4 py-3 text-xs text-[#4f7758]">{notice || availabilityMutation.error?.message || deleteMutation.error?.message}</p>}
-        <StoreSettingsPanel />
         <p className="mt-5 text-center text-[11px] text-[#a0aaa3]">Drink details and photos are saved in your Supabase project.</p>
       </main>
       <ConfirmDialog open={Boolean(drinkToDelete)} eyebrow="Menu inventory" title="Remove this drink?" description={drinkToDelete ? `${drinkToDelete.name} will be removed from your menu and storefront.` : ''} confirmLabel="Remove drink" cancelLabel="Keep drink" onConfirm={() => { if (drinkToDelete) deleteMutation.mutate(drinkToDelete); setDrinkToDelete(null) }} onClose={() => setDrinkToDelete(null)} />
