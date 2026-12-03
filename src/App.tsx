@@ -27,6 +27,7 @@ function App() {
   const [sortByPrice, setSortByPrice] = useState(false)
   const [sizeSelections, setSizeSelections] = useState<Record<number, DrinkSize>>({})
   const [selectedDrink, setSelectedDrink] = useState<Drink | null>(null)
+  const [closingDetails, setClosingDetails] = useState(false)
   const [detailSize, setDetailSize] = useState<DrinkSize>('standard')
   const [addedFromDetail, setAddedFromDetail] = useState(false)
   const cartLines = useCartStore((state) => state.lines)
@@ -55,15 +56,30 @@ function App() {
 
   function openDrinkDetails(drink: Drink) {
     setSelectedDrink(drink)
+    setClosingDetails(false)
     setDetailSize(sizeSelections[drink.id] ?? 'standard')
     setAddedFromDetail(false)
   }
+
+  function closeDrinkDetails() {
+    if (closingDetails) return
+    setClosingDetails(true)
+  }
+
+  useEffect(() => {
+    if (!closingDetails) return
+    const timeout = window.setTimeout(() => {
+      setSelectedDrink(null)
+      setClosingDetails(false)
+    }, 220)
+    return () => window.clearTimeout(timeout)
+  }, [closingDetails])
 
   useEffect(() => {
     if (!selectedDrink) return
     const previousOverflow = document.body.style.overflow
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelectedDrink(null)
+      if (event.key === 'Escape') setClosingDetails(true)
     }
     document.body.style.overflow = 'hidden'
     window.addEventListener('keydown', onKeyDown)
@@ -84,7 +100,7 @@ function App() {
         </header>
 
         <main id="home">
-          <section className="relative isolate min-h-[390px] overflow-hidden rounded-[28px] bg-[#eef3e8] px-5 py-7 sm:min-h-0 sm:overflow-visible sm:px-10 sm:py-10 lg:min-h-[340px] lg:px-14 lg:py-12">
+          <section className="relative isolate min-h-[280px] overflow-hidden rounded-[28px] bg-[#eef3e8] px-5 py-7 sm:min-h-0 sm:overflow-visible sm:px-10 sm:py-10 lg:min-h-[340px] lg:px-14 lg:py-12">
             <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[30px]">
               <div className="absolute -right-10 -top-28 size-72 rounded-full bg-[#d5e7d2] blur-2xl sm:right-12 sm:top-[-170px] sm:size-[430px]" />
               <div className="absolute -bottom-28 right-1/4 size-56 rounded-full bg-[#fde8c9] blur-3xl" />
@@ -97,8 +113,8 @@ function App() {
               {featuredDrink ? <button onClick={() => addToCart(featuredDrink.id, featuredDrink.has_sizes ? sizeSelections[featuredDrink.id] ?? 'standard' : null)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#176b3a] py-2.5 pl-4 pr-2.5 text-xs font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e] sm:mt-5 sm:gap-3 sm:py-3 sm:pl-5 sm:pr-3 sm:text-sm">Add to bag <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></button>
                 : <a href="#menu" className="mt-6 inline-flex items-center gap-3 rounded-full bg-[#176b3a] py-3 pl-5 pr-3 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e]">Explore the menu <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></a>}
             </div>
-            <div className="pointer-events-none absolute bottom-[-2%] right-[-8%] z-0 h-[70%] w-[68%] sm:bottom-auto sm:right-[-2%] sm:top-[-22px] sm:h-[calc(100%+34px)] sm:w-[48%] lg:right-[1%] lg:top-[-38px] lg:h-[calc(100%+52px)] lg:w-[48%]">
-              {featuredImagePath ? <DrinkImage path={featuredImagePath} alt={featuredDrink?.name ?? ''} loading="eager" className="h-full w-full scale-110 object-contain drop-shadow-[0_22px_22px_rgba(44,74,53,.26)] sm:scale-125" /> : <div className="grid h-full w-full place-items-center text-[112px] drop-shadow-[0_18px_18px_rgba(60,86,61,.16)]" aria-hidden="true">🥤🍊</div>}
+            <div className="pointer-events-none absolute bottom-[-3%] right-0 z-[1] h-[86%] w-[80%] sm:bottom-auto sm:right-0 sm:top-[-22px] sm:h-[calc(100%+34px)] sm:w-[56%] lg:top-[-38px] lg:h-[calc(100%+52px)] lg:w-[56%]">
+              {featuredImagePath ? <DrinkImage path={featuredImagePath} alt={featuredDrink?.name ?? ''} loading="eager" className="h-full w-full origin-right scale-110 object-contain object-right drop-shadow-[0_22px_22px_rgba(44,74,53,.26)] sm:scale-125" /> : <div className="grid h-full w-full place-items-center text-[112px] drop-shadow-[0_18px_18px_rgba(60,86,61,.16)]" aria-hidden="true">🥤🍊</div>}
             </div>
             <div className="absolute bottom-5 right-5 hidden items-center gap-2 rounded-full border border-white/70 bg-white/75 px-3 py-2 text-xs text-[#4e6e5e] shadow-sm backdrop-blur sm:flex lg:right-10">
               <Clock3 size={14} className="text-[#438666]" /> At your door in 30–45 min
@@ -160,12 +176,12 @@ function App() {
         <FloatingNav active="home" />
 
         {selectedDrink && <div className="fixed inset-0 z-[60] flex items-end justify-center md:items-stretch md:justify-end">
-          <button type="button" className="absolute inset-0 cursor-default bg-[#15251b]/45 backdrop-blur-[2px]" aria-label="Close drink details" onClick={() => setSelectedDrink(null)} />
-          <section role="dialog" aria-modal="true" aria-labelledby="drink-detail-title" className="relative z-[1] h-[94dvh] w-full max-w-[680px] animate-[slide-up_.24s_ease-out] overflow-y-auto rounded-t-[22px] bg-[#fffbf4] shadow-2xl md:h-full md:max-h-full md:max-w-[480px] md:animate-[slide-in-right_.32s_cubic-bezier(.2,.8,.2,1)] md:rounded-none md:rounded-l-[24px]">
+          <button type="button" className={`absolute inset-0 cursor-default bg-[#15251b]/45 backdrop-blur-[2px] ${closingDetails ? 'animate-[fade-out_.22s_ease-in_forwards]' : 'animate-[fade-in_.22s_ease-out]'}`} aria-label="Close drink details" onClick={closeDrinkDetails} />
+          <section role="dialog" aria-modal="true" aria-labelledby="drink-detail-title" className={`relative z-[1] max-h-[94dvh] w-full max-w-[680px] overflow-y-auto rounded-t-[22px] bg-[#fffbf4] shadow-2xl md:h-full md:max-h-full md:max-w-[480px] md:rounded-none md:rounded-l-[24px] ${closingDetails ? 'animate-[slide-down_.22s_ease-in_forwards] md:animate-[slide-out-right_.22s_ease-in_forwards]' : 'animate-[slide-up_.24s_ease-out] md:animate-[slide-in-right_.32s_cubic-bezier(.2,.8,.2,1)]'}`}>
             <div className="relative h-[38dvh] min-h-[250px] max-h-[420px] overflow-hidden bg-[#e7f1e8] md:h-[290px] md:min-h-0">
               <span aria-hidden="true" className="absolute left-1/2 top-3 z-10 h-1 w-10 -translate-x-1/2 rounded-full bg-white/80 shadow-sm md:hidden" />
               {selectedDrink.image_path ? <DrinkImage path={selectedDrink.image_path} alt={selectedDrink.name} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-7xl">🥤</div>}
-              <button type="button" onClick={() => setSelectedDrink(null)} aria-label="Close details" className="absolute right-4 top-4 grid size-10 place-items-center rounded-full bg-white/90 text-[#40574a] shadow-sm"><X size={18} /></button>
+              <button type="button" onClick={closeDrinkDetails} aria-label="Close details" className="absolute right-4 top-4 grid size-10 place-items-center rounded-full bg-white/90 text-[#40574a] shadow-sm transition-transform hover:rotate-90"><X size={18} /></button>
               {selectedDrink.tag && <span className="absolute bottom-4 left-4 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-[#397956] shadow-sm">{selectedDrink.tag}</span>}
             </div>
             <div className="px-5 pb-7 pt-5 sm:px-7 md:px-7 md:pb-8">

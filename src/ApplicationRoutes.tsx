@@ -1,20 +1,52 @@
-import { useEffect, useState } from 'react'
-import App from './App.tsx'
-import AdminPage from './AdminPage.tsx'
-import CartPage from './CartPage.tsx'
-import CheckoutPage from './CheckoutPage.tsx'
-import SignUpPage from './SignUpPage.tsx'
-import OrderConfirmationPage from './OrderConfirmationPage.tsx'
-import AdminOrdersPage from './AdminOrdersPage.tsx'
-import ProfilePage from './ProfilePage.tsx'
-import MyOrdersPage from './MyOrdersPage.tsx'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { supabase } from './lib/supabase'
+import JuiceLoader from './components/JuiceLoader'
 
-const currentPath = window.location.pathname.replace(/\/$/, '')
+const App = lazy(() => import('./App.tsx'))
+const AdminPage = lazy(() => import('./AdminPage.tsx'))
+const CartPage = lazy(() => import('./CartPage.tsx'))
+const CheckoutPage = lazy(() => import('./CheckoutPage.tsx'))
+const SignUpPage = lazy(() => import('./SignUpPage.tsx'))
+const OrderConfirmationPage = lazy(() => import('./OrderConfirmationPage.tsx'))
+const AdminOrdersPage = lazy(() => import('./AdminOrdersPage.tsx'))
+const ProfilePage = lazy(() => import('./ProfilePage.tsx'))
+const MyOrdersPage = lazy(() => import('./MyOrdersPage.tsx'))
+
+const readPath = () => window.location.pathname.replace(/\/$/, '') || '/'
 
 export default function ApplicationRoutes() {
+  const [currentPath, setCurrentPath] = useState(readPath)
   const isAuthPage = currentPath === '/signup'
-  const [authorized, setAuthorized] = useState(isAuthPage)
+  const [authorized, setAuthorized] = useState(false)
+
+  useEffect(() => {
+    const handlePopState = () => setCurrentPath(readPath())
+    const handleClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const link = target.closest<HTMLAnchorElement>('a[href]')
+      if (!link || link.target === '_blank' || link.hasAttribute('download')) return
+      const destination = new URL(link.href, window.location.href)
+      if (destination.origin !== window.location.origin) return
+      if (destination.pathname === window.location.pathname && destination.hash) return
+      event.preventDefault()
+      window.history.pushState({}, '', destination)
+      setCurrentPath(readPath())
+      if (destination.hash && destination.pathname === window.location.pathname) {
+        requestAnimationFrame(() => document.querySelector(destination.hash)?.scrollIntoView({ behavior: 'smooth' }))
+      } else {
+        window.scrollTo({ top: 0, behavior: 'auto' })
+      }
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    document.addEventListener('click', handleClick)
+    return () => {
+      window.removeEventListener('popstate', handlePopState)
+      document.removeEventListener('click', handleClick)
+    }
+  }, [])
 
   useEffect(() => {
     if (isAuthPage) return
@@ -49,15 +81,19 @@ export default function ApplicationRoutes() {
     }
   }, [isAuthPage])
 
-  if (isAuthPage) return <SignUpPage />
-  if (!authorized) return <div className="grid min-h-dvh place-items-center bg-[#fffbf4] text-sm text-[#71857a]">Checking your account…</div>
+  const page = isAuthPage ? <SignUpPage />
+    : currentPath === '/admin/orders' ? <AdminOrdersPage />
+      : currentPath === '/admin' ? <AdminPage />
+        : currentPath === '/orders' ? <MyOrdersPage />
+          : currentPath === '/profile' ? <ProfilePage />
+            : currentPath === '/cart' ? <CartPage />
+              : currentPath === '/checkout' ? <CheckoutPage />
+                : currentPath === '/order-confirmation' ? <OrderConfirmationPage />
+                  : <App />
 
-  return currentPath === '/admin/orders' ? <AdminOrdersPage />
-    : currentPath === '/admin' ? <AdminPage />
-      : currentPath === '/orders' ? <MyOrdersPage />
-        : currentPath === '/profile' ? <ProfilePage />
-          : currentPath === '/cart' ? <CartPage />
-            : currentPath === '/checkout' ? <CheckoutPage />
-              : currentPath === '/order-confirmation' ? <OrderConfirmationPage />
-                : <App />
+  if (!isAuthPage && !authorized) return <JuiceLoader message="Checking your account" />
+
+  return <Suspense fallback={<JuiceLoader />}>
+    <div key={currentPath} className="page-transition">{page}</div>
+  </Suspense>
 }
