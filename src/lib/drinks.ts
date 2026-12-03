@@ -52,6 +52,26 @@ function getClient() {
   return supabase
 }
 
+async function uploadDrinkImage(file: File, suffix: string) {
+  const client = getClient()
+  const extension = file.name.split('.').pop()?.toLowerCase() || 'jpg'
+  const path = `${crypto.randomUUID()}${suffix}.${extension}`
+  try {
+    const { error } = await client.storage.from('drink-images').upload(path, file, {
+      upsert: false,
+      contentType: file.type,
+    })
+    if (error) throw error
+    return path
+  } catch (error) {
+    if (error instanceof TypeError && error.message.toLowerCase().includes('fetch')) {
+      throw new Error(`Could not reach Supabase Storage while uploading “${file.name}”. Check the device connection and try again.`, { cause: error })
+    }
+    const message = error instanceof Error ? error.message : 'Unknown upload error'
+    throw new Error(`Could not upload “${file.name}”: ${message}`, { cause: error })
+  }
+}
+
 export async function fetchDrinks(includeUnavailable = false): Promise<Drink[]> {
   const client = getClient()
   let request = client.from('drinks').select('*').order('sort_order').order('name')
@@ -74,36 +94,18 @@ export async function saveDrink(input: DrinkInput, id?: number) {
   let bannerImagePath = input.banner_image_path ?? null
 
   if (input.image_file) {
-    const extension = input.image_file.name.split('.').pop()?.toLowerCase() || 'jpg'
-    const nextPath = `${crypto.randomUUID()}.${extension}`
-    const { error: uploadError } = await client.storage
-      .from('drink-images')
-      .upload(nextPath, input.image_file, { upsert: false, contentType: input.image_file.type })
-    if (uploadError) throw uploadError
-    imagePath = nextPath
+    imagePath = await uploadDrinkImage(input.image_file, '')
   }
 
   if (input.banner_image_file) {
-    const extension = input.banner_image_file.name.split('.').pop()?.toLowerCase() || 'png'
-    const nextPath = `${crypto.randomUUID()}-banner.${extension}`
-    const { error: uploadError } = await client.storage
-      .from('drink-images')
-      .upload(nextPath, input.banner_image_file, { upsert: false, contentType: input.banner_image_file.type })
-    if (uploadError) throw uploadError
-    bannerImagePath = nextPath
+    bannerImagePath = await uploadDrinkImage(input.banner_image_file, '-banner')
   }
 
   const flavorImages: Record<string, string> = {}
   for (const flavor of input.flavors) {
     let path = flavor.image_path
     if (flavor.image_file) {
-      const extension = flavor.image_file.name.split('.').pop()?.toLowerCase() || 'jpg'
-      path = `${crypto.randomUUID()}-flavor.${extension}`
-      const { error: uploadError } = await client.storage.from('drink-images').upload(path, flavor.image_file, {
-        upsert: false,
-        contentType: flavor.image_file.type,
-      })
-      if (uploadError) throw uploadError
+      path = await uploadDrinkImage(flavor.image_file, '-flavor')
     }
     if (path) flavorImages[flavor.name.trim()] = path
   }
