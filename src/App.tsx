@@ -37,17 +37,37 @@ function App() {
   const { data: drinks = [], isError: drinksError, isLoading } = useQuery({ queryKey: ['drinks'], queryFn: () => fetchDrinks(), refetchInterval: 60_000 })
   const featuredDrinks = drinks.filter((drink) => drink.show_on_homepage)
   const featuredSignature = featuredDrinks.map((drink) => drink.id).join(':')
+  const bannerSlides = featuredDrinks.length ? featuredDrinks : [null]
   const [featuredIndex, setFeaturedIndex] = useState(0)
+  const [previousFeaturedIndex, setPreviousFeaturedIndex] = useState<number | null>(null)
+  const [slideDirection, setSlideDirection] = useState<1 | -1>(1)
   const featuredDrink = featuredDrinks.length ? featuredDrinks[featuredIndex % featuredDrinks.length] : undefined
+  const activeBannerIndex = featuredIndex % bannerSlides.length
   const featuredImagePath = featuredDrink?.banner_image_path ?? featuredDrink?.image_path ?? null
 
   useEffect(() => {
     if (featuredDrinks.length < 2) return
     const timer = window.setInterval(() => {
+      setPreviousFeaturedIndex(activeBannerIndex)
+      setSlideDirection(1)
       setFeaturedIndex((index) => (index + 1) % featuredDrinks.length)
     }, 5000)
     return () => window.clearInterval(timer)
-  }, [featuredDrinks.length, featuredSignature])
+  }, [featuredDrinks.length, featuredSignature, activeBannerIndex])
+
+  useEffect(() => {
+    if (previousFeaturedIndex === null) return
+    const timer = window.setTimeout(() => setPreviousFeaturedIndex(null), 720)
+    return () => window.clearTimeout(timer)
+  }, [previousFeaturedIndex, featuredIndex])
+
+  function showFeaturedDrink(index: number) {
+    const nextIndex = index % bannerSlides.length
+    if (nextIndex === activeBannerIndex) return
+    setPreviousFeaturedIndex(activeBannerIndex)
+    setSlideDirection(1)
+    setFeaturedIndex(nextIndex)
+  }
 
   const visibleDrinks = useMemo(() => {
     const filtered = drinks.filter((drink) => {
@@ -122,18 +142,26 @@ function App() {
               <div className="absolute -right-10 -top-28 size-72 rounded-full bg-[#d5e7d2] blur-2xl sm:right-12 sm:top-[-170px] sm:size-[430px]" />
               <div className="absolute -bottom-28 right-1/4 size-56 rounded-full bg-[#fde8c9] blur-3xl" />
             </div>
-            <div key={featuredDrink?.id ?? 'home-banner'} className="banner-glass relative z-10 max-w-[82%] rounded-[22px] border border-white/45 bg-gradient-to-br from-white/40 via-white/18 to-white/5 p-4 shadow-[0_10px_34px_rgba(34,65,47,.06)] backdrop-blur-xl animate-[banner-item-enter_.4s_ease-out] sm:max-w-xl sm:p-5">
-              <h1 className="max-w-[580px] font-heading text-[2rem] font-semibold leading-[1.04] tracking-[-0.055em] text-[#214b31] min-[390px]:text-[2.25rem] sm:text-5xl lg:text-[3.7rem]">
-                {featuredDrink ? <>Today’s featured drink: <span className="text-[#df7b16]">{featuredDrink.name}</span></> : <>A little sip of <span className="text-[#df7b16]">something good.</span></>}
-              </h1>
-              <p className="mt-3 max-w-sm text-xs leading-5 text-[#61776c] sm:mt-4 sm:text-base sm:leading-6">{featuredDrink?.description || 'Fresh pours, feel-good blends, and your everyday favourites — delivered to your door.'}</p>
-              {featuredDrink ? <button onClick={() => featuredDrink.flavors?.length ? openDrinkDetails(featuredDrink) : addToCart(featuredDrink.id, featuredDrink.has_sizes ? sizeSelections[featuredDrink.id] ?? 'standard' : null)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#176b3a] py-2.5 pl-4 pr-2.5 text-xs font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e] sm:mt-5 sm:gap-3 sm:py-3 sm:pl-5 sm:pr-3 sm:text-sm">{featuredDrink.flavors?.length ? 'Choose a flavor' : 'Add to bag'} <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></button>
-                : <a href="#menu" className="mt-6 inline-flex items-center gap-3 rounded-full bg-[#176b3a] py-3 pl-5 pr-3 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e]">Explore the menu <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></a>}
+            <div className="relative z-10 grid w-full overflow-hidden">
+                {bannerSlides.map((drink, index) => {
+                  const isActive = index === activeBannerIndex
+                  const isExiting = index === previousFeaturedIndex
+                  const offset = isActive ? 0 : isExiting ? -slideDirection * 100 : slideDirection * 100
+                  return <div key={drink?.id ?? 'home-banner'} aria-hidden={!isActive} inert={!isActive} className={`col-start-1 row-start-1 w-full min-w-0 ${previousFeaturedIndex === null ? 'transition-none' : 'transition-transform duration-700 ease-in-out motion-reduce:transition-none'}`} style={{ transform: `translateX(${offset}%)` }}>
+                  <div className="banner-glass max-w-[82%] rounded-[22px] border border-white/20 bg-gradient-to-br from-white/18 via-white/8 to-transparent p-4 shadow-[0_10px_34px_rgba(34,65,47,.04)] backdrop-blur-sm sm:max-w-xl sm:p-5">
+                    <h1 className="max-w-[580px] font-heading text-[2rem] font-semibold leading-[1.04] tracking-[-0.055em] text-[#214b31] min-[390px]:text-[2.25rem] sm:text-5xl lg:text-[3.7rem]">
+                      {drink ? <>Today’s featured drink: <span className="text-[#df7b16]">{drink.name}</span></> : <>A little sip of <span className="text-[#df7b16]">something good.</span></>}
+                    </h1>
+                    <p className="mt-3 max-w-sm text-xs leading-5 text-[#61776c] sm:mt-4 sm:text-base sm:leading-6">{drink?.description || 'Fresh pours, feel-good blends, and your everyday favourites — delivered to your door.'}</p>
+                    {drink ? <button onClick={() => drink.flavors?.length ? openDrinkDetails(drink) : addToCart(drink.id, drink.has_sizes ? sizeSelections[drink.id] ?? 'standard' : null)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#176b3a] py-2.5 pl-4 pr-2.5 text-xs font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e] sm:mt-5 sm:gap-3 sm:py-3 sm:pl-5 sm:pr-3 sm:text-sm">{drink.flavors?.length ? 'Choose a flavor' : 'Add to bag'} <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></button>
+                      : <a href="#menu" className="mt-6 inline-flex items-center gap-3 rounded-full bg-[#176b3a] py-3 pl-5 pr-3 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e]">Explore the menu <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></a>}
+                  </div>
+                </div>})}
             </div>
-            <div key={featuredDrink?.id ?? 'home-banner-image'} className="pointer-events-none absolute bottom-[-3%] right-0 z-[1] h-[86%] w-[80%] animate-[banner-item-enter_.5s_ease-out] sm:bottom-auto sm:right-0 sm:top-[-22px] sm:h-[calc(100%+34px)] sm:w-[56%] lg:top-[-38px] lg:h-[calc(100%+52px)] lg:w-[56%]">
+            <div className="pointer-events-none absolute bottom-[-3%] right-0 z-[1] h-[86%] w-[80%] sm:bottom-auto sm:right-0 sm:top-[-22px] sm:h-[calc(100%+34px)] sm:w-[56%] lg:top-[-38px] lg:h-[calc(100%+52px)] lg:w-[56%]">
               {featuredImagePath ? <DrinkImage path={featuredImagePath} alt={featuredDrink?.name ?? ''} loading="eager" className="h-full w-full origin-right scale-110 object-contain object-right drop-shadow-[0_22px_22px_rgba(44,74,53,.26)] sm:scale-125" /> : <div className="grid h-full w-full place-items-center text-[112px] drop-shadow-[0_18px_18px_rgba(60,86,61,.16)]" aria-hidden="true">🥤🍊</div>}
             </div>
-            {featuredDrinks.length > 1 && <div aria-label="Featured drinks" className="absolute bottom-3 left-5 z-20 flex items-center gap-1.5 sm:bottom-4 sm:left-10">{featuredDrinks.map((drink, index) => <button key={drink.id} type="button" aria-label={`Show ${drink.name} in banner`} aria-pressed={index === featuredIndex % featuredDrinks.length} onClick={() => setFeaturedIndex(index)} className={`h-1.5 rounded-full transition-all duration-300 ${index === featuredIndex % featuredDrinks.length ? 'w-5 bg-[#176b3a]' : 'w-1.5 bg-[#8eaa96] hover:bg-[#176b3a]'}`} />)}<span aria-live="polite" className="ml-1 rounded-full bg-white/65 px-2 py-0.5 text-[9px] font-medium text-[#4e6e5e] backdrop-blur">{(featuredIndex % featuredDrinks.length) + 1} / {featuredDrinks.length}</span></div>}
+            {featuredDrinks.length > 1 && <div aria-label="Featured drinks" className="absolute bottom-3 left-5 z-20 flex items-center gap-1.5 sm:bottom-4 sm:left-10">{featuredDrinks.map((drink, index) => <button key={drink.id} type="button" aria-label={`Show ${drink.name} in banner`} aria-pressed={index === activeBannerIndex} onClick={() => showFeaturedDrink(index)} className={`h-1.5 rounded-full transition-all duration-300 ${index === activeBannerIndex ? 'w-5 bg-[#176b3a]' : 'w-1.5 bg-[#8eaa96] hover:bg-[#176b3a]'}`} />)}<span aria-live="polite" className="ml-1 rounded-full bg-white/65 px-2 py-0.5 text-[9px] font-medium text-[#4e6e5e] backdrop-blur">{activeBannerIndex + 1} / {featuredDrinks.length}</span></div>}
             <div className="absolute bottom-5 right-5 hidden items-center gap-2 rounded-full border border-white/70 bg-white/75 px-3 py-2 text-xs text-[#4e6e5e] shadow-sm backdrop-blur sm:flex lg:right-10">
               <Clock3 size={14} className="text-[#438666]" /> At your door in 30–45 min
             </div>
