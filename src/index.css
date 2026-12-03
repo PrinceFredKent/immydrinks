@@ -45,6 +45,11 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes banner-item-enter {
+  from { opacity: 0; transform: translateY(5px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 @keyframes fade-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -362,5 +367,56 @@
       animation-iteration-count: 1 !important;
       transition-duration: .01ms !important;
     }
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; }
+  html, body { background-color: #111a14 !important; color: #e3ece4; }
+  html { background: #111a14; }
+
+  [class~="bg-white"], [class*="bg-white/"],
+  [class*="bg-[#fffbf4]"], [class*="bg-[#fffefa]"], [class*="bg-[#fffdf8]"],
+  [class*="bg-[#f9fbf8]"], [class*="bg-[#f8faf7]"], [class*="bg-[#f7f8f3]"],
+  [class*="bg-[#f7f7f4]"], [class*="bg-[#f6f7f3]"], [class*="bg-[#f5f8f3]"] {
+    background-color: #1a261e !important;
+  }
+
+  [class*="bg-[#eef3e8]"], [class*="bg-[#e7f1e8]"], [class*="bg-[#eaf4eb]"],
+  [class*="bg-[#e9f1e8]"], [class*="bg-[#edf5ec]"], [class*="bg-[#f4f8f1]"],
+  [class*="bg-[#f1f6f1]"], [class*="bg-[#eef4ee]"], [class*="bg-[#f2f6ef]"] {
+    background-color: #24382b !important;
+  }
+
+  [class*="text-[#26352a]"], [class*="text-[#2c4934]"], [class*="text-[#214b31]"],
+  [class*="text-[#314c35]"], [class*="text-[#314c35]"], [class*="text-[#40574a]"],
+  [class*="text-[#42634f]"], [class*="text-[#50685a]"], [class*="text-[#506c59]"],
+  [class*="text-[#43634e]"], [class*="text-[#587064]"], [class*="text-[#62766b]"],
+  [class*="text-[#61776c]"], [class*="text-[#61766a]"], [class*="text-[#5d7165]"],
+  [class*="text-[#71857a]"], [class*="text-[#71857a]"] {
+    color: #c1d1c4 !important;
+  }
+
+  [class*="text-[#89978e]"], [class*="text-[#899990]"], [class*="text-[#85958c]"],
+  [class*="text-[#829188]"], [class*="text-[#819188]"], [class*="text-[#7e8e84]"],
+  [class*="text-[#83a18d]"], [class*="text-[#81a18e]"], [class*="text-[#93a097]"],
+  [class*="text-[#94a098]"], [class*="text-[#9aa69e]"], [class*="text-[#a3aea7]"],
+  [class*="text-[#a2ada6]"] {
+    color: #9bad9f !important;
+  }
+
+  [class*="border-[#e9ece5]"], [class*="border-[#e9ece4]"], [class*="border-[#e6e8df]"],
+  [class*="border-[#e4e9e2]"], [class*="border-[#e2e9e1]"], [class*="border-[#e5e9e2]"],
+  [class*="border-[#e8e9e2]"], [class*="border-[#e8ece5]"], [class*="border-[#edf0ea]"],
+  [class*="border-[#eeeee8]"] {
+    border-color: #33463a !important;
+  }
+
+  input, textarea, select {
+    color-scheme: dark;
+  }
+
+  input::placeholder, textarea::placeholder {
+    color: #84968a !important;
   }
 }

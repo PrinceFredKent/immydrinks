@@ -104,20 +104,11 @@ export async function saveDrink(input: DrinkInput, id?: number) {
     banner_image_path: bannerImagePath,
     color: input.color ?? 'bg-[#e7f1e8]',
   }
-  let savedId = id
   if (id) {
     const { error } = await client.from('drinks').update(values).eq('id', id)
     if (error) throw error
   } else {
-    const { data, error } = await client.from('drinks').insert(values).select('id').single()
-    if (error) throw error
-    savedId = data.id
-  }
-
-  if (values.show_on_homepage && savedId) {
-    const { error } = await client.from('drinks')
-      .update({ show_on_homepage: false })
-      .neq('id', savedId)
+    const { error } = await client.from('drinks').insert(values)
     if (error) throw error
   }
 
