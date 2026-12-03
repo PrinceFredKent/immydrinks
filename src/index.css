@@ -377,7 +377,7 @@
 
   [class~="bg-white"], [class*="bg-white/"],
   [class*="bg-[#fffbf4]"], [class*="bg-[#fffefa]"], [class*="bg-[#fffdf8]"],
-  [class*="bg-[#f9fbf8]"], [class*="bg-[#f8faf7]"], [class*="bg-[#f7f8f3]"],
+  [class*="bg-[#fcfdfb]"], [class*="bg-[#fbfcfa]"], [class*="bg-[#f9fbf8]"], [class*="bg-[#f8faf7]"], [class*="bg-[#f7f8f3]"],
   [class*="bg-[#f7f7f4]"], [class*="bg-[#f6f7f3]"], [class*="bg-[#f5f8f3]"] {
     background-color: #1a261e !important;
   }
@@ -406,7 +406,7 @@
   }
 
   [class*="border-[#e9ece5]"], [class*="border-[#e9ece4]"], [class*="border-[#e6e8df]"],
-  [class*="border-[#e4e9e2]"], [class*="border-[#e2e9e1]"], [class*="border-[#e5e9e2]"],
+  [class*="border-[#e4e9e2]"], [class*="border-[#e2e9e1]"], [class*="border-[#e2e8e0]"], [class*="border-[#e5e9e2]"],
   [class*="border-[#e8e9e2]"], [class*="border-[#e8ece5]"], [class*="border-[#edf0ea]"],
   [class*="border-[#eeeee8]"] {
     border-color: #33463a !important;

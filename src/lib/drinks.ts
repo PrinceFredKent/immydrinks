@@ -12,6 +12,7 @@ export const drinkCategories = [
 
 export type DrinkCategory = (typeof drinkCategories)[number]
 export type DrinkSize = 'standard' | 'large'
+export type DrinkFlavor = { id: string; name: string; image_path: string | null; image_file: File | null }
 
 export function supportsDrinkSizes(category: DrinkCategory) {
   return !['Sodas', 'Energy drinks', 'Desserts & cakes'].includes(category)
@@ -28,6 +29,8 @@ export type Drink = {
   tag: string | null
   image_path: string | null
   banner_image_path: string | null
+  flavors: string[]
+  flavor_images: Record<string, string>
   is_available: boolean
   show_on_homepage: boolean
   sort_order: number
@@ -35,7 +38,8 @@ export type Drink = {
   color: string
 }
 
-export type DrinkInput = Omit<Drink, 'id' | 'created_at' | 'image_path' | 'banner_image_path' | 'color'> & {
+export type DrinkInput = Omit<Drink, 'id' | 'created_at' | 'image_path' | 'banner_image_path' | 'color' | 'flavors' | 'flavor_images'> & {
+  flavors: DrinkFlavor[]
   image_path?: string | null
   banner_image_path?: string | null
   image_file?: File | null
@@ -89,6 +93,21 @@ export async function saveDrink(input: DrinkInput, id?: number) {
     bannerImagePath = nextPath
   }
 
+  const flavorImages: Record<string, string> = {}
+  for (const flavor of input.flavors) {
+    let path = flavor.image_path
+    if (flavor.image_file) {
+      const extension = flavor.image_file.name.split('.').pop()?.toLowerCase() || 'jpg'
+      path = `${crypto.randomUUID()}-flavor.${extension}`
+      const { error: uploadError } = await client.storage.from('drink-images').upload(path, flavor.image_file, {
+        upsert: false,
+        contentType: flavor.image_file.type,
+      })
+      if (uploadError) throw uploadError
+    }
+    if (path) flavorImages[flavor.name.trim()] = path
+  }
+
   const values = {
     name: input.name,
     description: input.description,
@@ -102,11 +121,21 @@ export async function saveDrink(input: DrinkInput, id?: number) {
     sort_order: input.sort_order,
     image_path: imagePath,
     banner_image_path: bannerImagePath,
+    flavors: [...new Set(input.flavors.map((flavor) => flavor.name.trim()).filter(Boolean))],
+    flavor_images: flavorImages,
     color: input.color ?? 'bg-[#e7f1e8]',
   }
   if (id) {
+    const { data: previous, error: previousError } = await client.from('drinks').select('flavor_images').eq('id', id).maybeSingle()
+    if (previousError) throw previousError
     const { error } = await client.from('drinks').update(values).eq('id', id)
     if (error) throw error
+    const oldPaths = Object.values((previous?.flavor_images ?? {}) as Record<string, string>)
+    const removedPaths = oldPaths.filter((path) => !Object.values(flavorImages).includes(path))
+    if (removedPaths.length) {
+      const { error: cleanupError } = await client.storage.from('drink-images').remove(removedPaths)
+      if (cleanupError) console.warn('Drink saved, but an old flavor image could not be removed.', cleanupError.message)
+    }
   } else {
     const { error } = await client.from('drinks').insert(values)
     if (error) throw error
@@ -122,6 +151,10 @@ export function getDrinkPrice(drink: Drink, size?: DrinkSize | null) {
   return drink.has_sizes && size === 'large' ? (drink.large_price_ugx ?? drink.price_ugx) : drink.price_ugx
 }
 
+export function getDrinkImagePath(drink: Drink, flavor?: string | null) {
+  return (flavor ? drink.flavor_images?.[flavor] : null) || drink.image_path
+}
+
 export async function setDrinkAvailability(id: number, isAvailable: boolean) {
   const { error } = await getClient().from('drinks')
     .update({ is_available: isAvailable, ...(isAvailable ? {} : { show_on_homepage: false }) })
@@ -133,7 +166,7 @@ export async function removeDrink(drink: Drink) {
   const client = getClient()
   const { error } = await client.from('drinks').delete().eq('id', drink.id)
   if (error) throw error
-  const paths = [drink.image_path, drink.banner_image_path].filter((path): path is string => Boolean(path))
+  const paths = [drink.image_path, drink.banner_image_path, ...Object.values(drink.flavor_images ?? {})].filter((path): path is string => Boolean(path))
   if (paths.length) {
     const { error: imageError } = await client.storage.from('drink-images').remove(paths)
     if (imageError) throw imageError

@@ -13,7 +13,7 @@ import {
   ShoppingBag,
   X,
 } from 'lucide-react'
-import { drinkCategories, fetchDrinks, getDrinkPrice, type Drink, type DrinkSize } from '@/lib/drinks'
+import { drinkCategories, fetchDrinks, getDrinkImagePath, getDrinkPrice, type Drink, type DrinkSize } from '@/lib/drinks'
 import { useCartStore } from '@/lib/cart'
 import FloatingNav from '@/components/FloatingNav'
 import DrinkImage from '@/components/DrinkImage'
@@ -29,6 +29,8 @@ function App() {
   const [selectedDrink, setSelectedDrink] = useState<Drink | null>(null)
   const [closingDetails, setClosingDetails] = useState(false)
   const [detailSize, setDetailSize] = useState<DrinkSize>('standard')
+  const [flavorSelections, setFlavorSelections] = useState<Record<number, string>>({})
+  const [detailFlavor, setDetailFlavor] = useState('')
   const [addedFromDetail, setAddedFromDetail] = useState(false)
   const cartLines = useCartStore((state) => state.lines)
   const addToCart = useCartStore((state) => state.add)
@@ -68,6 +70,7 @@ function App() {
     setSelectedDrink(drink)
     setClosingDetails(false)
     setDetailSize(sizeSelections[drink.id] ?? 'standard')
+    setDetailFlavor(flavorSelections[drink.id] ?? '')
     setAddedFromDetail(false)
   }
 
@@ -120,7 +123,7 @@ function App() {
                 {featuredDrink ? <>Today’s featured drink: <span className="text-[#df7b16]">{featuredDrink.name}</span></> : <>A little sip of <span className="text-[#df7b16]">something good.</span></>}
               </h1>
               <p className="mt-3 max-w-sm text-xs leading-5 text-[#61776c] sm:mt-4 sm:text-base sm:leading-6">{featuredDrink?.description || 'Fresh pours, feel-good blends, and your everyday favourites — delivered to your door.'}</p>
-              {featuredDrink ? <button onClick={() => addToCart(featuredDrink.id, featuredDrink.has_sizes ? sizeSelections[featuredDrink.id] ?? 'standard' : null)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#176b3a] py-2.5 pl-4 pr-2.5 text-xs font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e] sm:mt-5 sm:gap-3 sm:py-3 sm:pl-5 sm:pr-3 sm:text-sm">Add to bag <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></button>
+              {featuredDrink ? <button onClick={() => featuredDrink.flavors?.length ? openDrinkDetails(featuredDrink) : addToCart(featuredDrink.id, featuredDrink.has_sizes ? sizeSelections[featuredDrink.id] ?? 'standard' : null)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#176b3a] py-2.5 pl-4 pr-2.5 text-xs font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e] sm:mt-5 sm:gap-3 sm:py-3 sm:pl-5 sm:pr-3 sm:text-sm">{featuredDrink.flavors?.length ? 'Choose a flavor' : 'Add to bag'} <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></button>
                 : <a href="#menu" className="mt-6 inline-flex items-center gap-3 rounded-full bg-[#176b3a] py-3 pl-5 pr-3 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e]">Explore the menu <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></a>}
             </div>
             <div key={featuredDrink?.id ?? 'home-banner-image'} className="pointer-events-none absolute bottom-[-3%] right-0 z-[1] h-[86%] w-[80%] animate-[banner-item-enter_.5s_ease-out] sm:bottom-auto sm:right-0 sm:top-[-22px] sm:h-[calc(100%+34px)] sm:w-[56%] lg:top-[-38px] lg:h-[calc(100%+52px)] lg:w-[56%]">
@@ -158,18 +161,21 @@ function App() {
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
               {visibleDrinks.map((drink) => {
                 const selectedSize = sizeSelections[drink.id] ?? 'standard'
+                const selectedFlavor = flavorSelections[drink.id] ?? ''
+                const imagePath = getDrinkImagePath(drink, selectedFlavor)
                 const count = cartLines.filter((line) => line.drinkId === drink.id).reduce((sum, line) => sum + line.quantity, 0)
-                const selectedCount = cartLines.find((line) => line.drinkId === drink.id && (line.size ?? (drink.has_sizes ? 'standard' : null)) === (drink.has_sizes ? selectedSize : null))?.quantity ?? 0
+                const selectedCount = cartLines.find((line) => line.drinkId === drink.id && (line.size ?? (drink.has_sizes ? 'standard' : null)) === (drink.has_sizes ? selectedSize : null) && (line.flavor ?? '') === selectedFlavor)?.quantity ?? 0
                 return <article key={drink.id} className="group overflow-hidden rounded-[22px] border border-[#eeeee8] bg-white p-2.5 shadow-[0_4px_18px_rgba(45,71,55,.035)] transition hover:-translate-y-1 hover:shadow-[0_12px_30px_rgba(45,71,55,.09)] sm:rounded-[26px] sm:p-3">
                   <div className={`relative aspect-[1.22] overflow-hidden rounded-[17px] ${drink.color}`}>
-                    {drink.image_path && <DrinkImage path={drink.image_path} alt={drink.name} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />}
+                    {imagePath && <DrinkImage path={imagePath} alt={selectedFlavor ? `${drink.name}, ${selectedFlavor} flavor` : drink.name} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />}
                     <button type="button" onClick={() => openDrinkDetails(drink)} className="absolute inset-0 z-0" aria-label={`View ${drink.name} details`} />
                     {drink.tag && <span className="pointer-events-none absolute left-2.5 top-2.5 z-[1] rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-semibold text-[#397956] shadow-sm backdrop-blur">{drink.tag}</span>}
-                    <button onClick={() => addToCart(drink.id, drink.has_sizes ? selectedSize : null)} className={`absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full shadow-md transition ${selectedCount ? 'bg-[#176b3a] text-white' : 'bg-white text-[#176b3a] hover:bg-[#176b3a] hover:text-white'}`} aria-label={`Add ${selectedSize} ${drink.name} to bag`}>{selectedCount ? <Check size={17} /> : <Plus size={18} />}</button>
+                    <button onClick={() => drink.flavors?.length ? openDrinkDetails(drink) : addToCart(drink.id, drink.has_sizes ? selectedSize : null)} className={`absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full shadow-md transition ${selectedCount ? 'bg-[#176b3a] text-white' : 'bg-white text-[#176b3a] hover:bg-[#176b3a] hover:text-white'}`} aria-label={drink.flavors?.length ? `Choose a flavor of ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag`}>{drink.flavors?.length ? <Plus size={18} /> : selectedCount ? <Check size={17} /> : <Plus size={18} />}</button>
                   </div>
                   <div className="px-1 pb-1 pt-3">
                     <div className="flex items-start justify-between gap-2"><button type="button" onClick={() => openDrinkDetails(drink)} className="text-left font-heading text-sm font-semibold leading-5 text-[#2c4934] hover:text-[#176b3a] sm:text-base">{drink.name}</button>{count > 0 && <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#e7f2e9] text-[10px] font-semibold text-[#34765a]">{count}</span>}</div>
                     <p className="mt-1 line-clamp-1 text-[10px] text-[#87968e] sm:text-xs">{drink.description}</p>
+                    {drink.flavors?.length > 0 && <div className="mt-2 flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label={`${drink.name} flavors`}>{drink.flavors.map((flavor) => <button key={flavor} type="button" onClick={() => setFlavorSelections((current) => ({ ...current, [drink.id]: flavor }))} aria-pressed={selectedFlavor === flavor} className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-medium transition ${selectedFlavor === flavor ? 'bg-[#e8f2e8] text-[#236742]' : 'bg-[#f6f7f3] text-[#819188] hover:bg-[#edf3ee]'}`}>{flavor}</button>)}</div>}
                     {drink.has_sizes && <div className="mt-2 flex gap-1.5" aria-label={`${drink.name} size`}>
                       {(['standard', 'large'] as const).map((size) => <button key={size} type="button" onClick={() => setSizeSelections((current) => ({ ...current, [drink.id]: size }))} aria-pressed={selectedSize === size} className={`rounded-full px-2.5 py-1 text-[10px] font-medium capitalize transition ${selectedSize === size ? 'bg-[#e8f2e8] text-[#236742]' : 'bg-[#f6f7f3] text-[#819188] hover:bg-[#edf3ee]'}`}>{size}</button>)}
                     </div>}
@@ -191,7 +197,7 @@ function App() {
           <section role="dialog" aria-modal="true" aria-labelledby="drink-detail-title" className={`relative z-[1] max-h-[94dvh] w-full max-w-[680px] overflow-y-auto rounded-t-[22px] bg-[#fffbf4] shadow-2xl md:h-full md:max-h-full md:max-w-[480px] md:rounded-none md:rounded-l-[24px] ${closingDetails ? 'animate-[slide-down_.22s_ease-in_forwards] md:animate-[slide-out-right_.22s_ease-in_forwards]' : 'animate-[slide-up_.24s_ease-out] md:animate-[slide-in-right_.32s_cubic-bezier(.2,.8,.2,1)]'}`}>
             <div className="relative h-[38dvh] min-h-[250px] max-h-[420px] overflow-hidden bg-[#e7f1e8] md:h-[290px] md:min-h-0">
               <span aria-hidden="true" className="absolute left-1/2 top-3 z-10 h-1 w-10 -translate-x-1/2 rounded-full bg-white/80 shadow-sm md:hidden" />
-              {selectedDrink.image_path ? <DrinkImage path={selectedDrink.image_path} alt={selectedDrink.name} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-7xl">🥤</div>}
+              {getDrinkImagePath(selectedDrink, detailFlavor) ? <DrinkImage path={getDrinkImagePath(selectedDrink, detailFlavor)!} alt={detailFlavor ? `${selectedDrink.name}, ${detailFlavor} flavor` : selectedDrink.name} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-7xl">🥤</div>}
               <button type="button" onClick={closeDrinkDetails} aria-label="Close details" className="absolute right-4 top-4 grid size-10 place-items-center rounded-full bg-white/90 text-[#40574a] shadow-sm transition-transform hover:rotate-90"><X size={18} /></button>
               {selectedDrink.tag && <span className="absolute bottom-4 left-4 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-[#397956] shadow-sm">{selectedDrink.tag}</span>}
             </div>
@@ -202,7 +208,9 @@ function App() {
 
               {selectedDrink.has_sizes && <fieldset className="mt-6"><legend className="mb-2.5 text-xs font-semibold text-[#40574a]">Choose a size</legend><div className="grid grid-cols-2 gap-2.5">{(['standard', 'large'] as const).map((size) => <button key={size} type="button" onClick={() => { setDetailSize(size); setSizeSelections((current) => ({ ...current, [selectedDrink.id]: size })) }} aria-pressed={detailSize === size} className={`flex min-h-14 items-center justify-between rounded-2xl border px-4 text-left transition ${detailSize === size ? 'border-[#80aa89] bg-[#edf5ec] text-[#286849] ring-2 ring-[#80aa89]/15' : 'border-[#e5e9e2] bg-white text-[#62766b] hover:bg-[#f7faf6]'}`}><span className="text-sm font-semibold capitalize">{size}</span><span className="text-xs font-medium">{formatPrice(getDrinkPrice(selectedDrink, size))}</span></button>)}</div></fieldset>}
 
-              <button type="button" onClick={() => { addToCart(selectedDrink.id, selectedDrink.has_sizes ? detailSize : null); setAddedFromDetail(true) }} className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#176b3a] text-sm font-semibold text-white shadow-[0_8px_20px_rgba(23,107,80,.16)] transition hover:bg-[#12542e]">{addedFromDetail ? <><Check size={17} />Added to bag</> : <><ShoppingBag size={17} />Add to bag · {formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null))}</>}</button>
+              {selectedDrink.flavors?.length > 0 && <fieldset className="mt-5"><legend className="mb-2.5 text-xs font-semibold text-[#40574a]">Choose a flavor</legend><div className="flex flex-wrap gap-2">{selectedDrink.flavors.map((flavor) => <button key={flavor} type="button" onClick={() => { setDetailFlavor(flavor); setFlavorSelections((current) => ({ ...current, [selectedDrink.id]: flavor })) }} aria-pressed={detailFlavor === flavor} className={`rounded-full border px-3.5 py-2 text-xs font-medium transition ${detailFlavor === flavor ? 'border-[#80aa89] bg-[#edf5ec] text-[#286849]' : 'border-[#e5e9e2] bg-white text-[#62766b] hover:bg-[#f7faf6]'}`}>{flavor}</button>)}</div></fieldset>}
+
+              <button type="button" disabled={Boolean(selectedDrink.flavors?.length && !detailFlavor)} onClick={() => { addToCart(selectedDrink.id, selectedDrink.has_sizes ? detailSize : null, detailFlavor || null); setAddedFromDetail(true) }} className="mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#176b3a] text-sm font-semibold text-white shadow-[0_8px_20px_rgba(23,107,80,.16)] transition hover:bg-[#12542e] disabled:cursor-not-allowed disabled:bg-[#a8b9aa]">{addedFromDetail ? <><Check size={17} />Added to bag</> : <><ShoppingBag size={17} />Add to bag · {formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null))}</>}</button>
 
               {relatedDrinks.length > 0 && <section className="mt-7 border-t border-[#e7ebe3] pt-5"><div className="mb-3 flex items-end justify-between gap-2"><div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#83a18d]">You may also like</p><h3 className="mt-1 font-heading text-base font-semibold text-[#314c35]">Related drinks</h3></div><span className="text-[10px] text-[#9aa69e]">Tap to view</span></div><div className="flex gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{relatedDrinks.map((drink) => <button key={drink.id} type="button" onClick={() => openDrinkDetails(drink)} className="w-28 shrink-0 text-left"><span className={`block aspect-square overflow-hidden rounded-2xl ${drink.color}`}>{drink.image_path && <DrinkImage path={drink.image_path} alt="" />}</span><span className="mt-2 block truncate text-xs font-semibold text-[#314c35]">{drink.name}</span><span className="mt-0.5 block text-[10px] text-[#71857a]">From {formatPrice(drink.price_ugx)}</span></button>)}</div></section>}
             </div>

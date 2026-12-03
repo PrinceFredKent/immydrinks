@@ -5,7 +5,7 @@ import FloatingNav from '@/components/FloatingNav'
 import { supabase } from '@/lib/supabase'
 
 type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'out_for_delivery' | 'completed' | 'cancelled'
-type OrderItem = { id: number; drink_name: string; unit_price_ugx: number; quantity: number; size: 'standard' | 'large' | null }
+type OrderItem = { id: number; drink_name: string; unit_price_ugx: number; quantity: number; size: 'standard' | 'large' | null; flavor: string | null }
 type AdminOrder = {
   id: string
   status: OrderStatus
@@ -42,7 +42,7 @@ async function fetchOrders(): Promise<AdminOrder[]> {
   if (!supabase) throw new Error('Supabase is not configured.')
   const { data, error } = await supabase
     .from('orders')
-    .select('id, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, order_items(id, drink_name, unit_price_ugx, quantity, size)')
+    .select('id, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, order_items(id, drink_name, unit_price_ugx, quantity, size, flavor)')
     .order('created_at', { ascending: false })
   if (error) throw error
   return (data ?? []) as unknown as AdminOrder[]
@@ -102,7 +102,7 @@ export default function AdminOrdersPage() {
                         : filteredOrders.length === 0 ? <div className="grid min-h-56 place-items-center px-6 text-center"><div><span className="mx-auto grid size-12 place-items-center rounded-2xl bg-[#edf4ed] text-[#5b9270]"><PackageCheck size={20} /></span><h3 className="mt-3 text-sm font-semibold text-[#42634f]">{orders.length ? 'No matching orders' : 'No orders yet'}</h3><p className="mt-1 text-xs text-[#899990]">{orders.length ? 'Try another search or status.' : 'New customer orders will appear here.'}</p></div></div>
                           : <div className="divide-y divide-[#f0f2ed]">{filteredOrders.map((order) => <article key={order.id} className="grid gap-4 px-4 py-5 sm:px-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(220px,.8fr)_190px] lg:items-center">
                             <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-[#314c35]">Order #{order.id.slice(0, 8).toUpperCase()}</h3><span className="rounded-full bg-[#f2f6ef] px-2.5 py-1 text-[10px] font-medium capitalize text-[#6d8b73]">{statusLabel(order.status)}</span><span className="text-[10px] text-[#9aa69e]">{new Date(order.created_at).toLocaleString('en-UG', { dateStyle: 'medium', timeStyle: 'short' })}</span></div><div className="mt-3 flex items-start gap-2 text-xs text-[#71857a]"><MapPin size={14} className="mt-0.5 shrink-0 text-[#438666]" /><div><p className="font-medium text-[#40574a]">{order.delivery_neighborhood} · {order.building_name}</p><p className="mt-0.5">Floor {order.floor} · Room {order.room_number}</p><p className="mt-1">{order.delivery_phone}</p></div></div></div>
-                            <div className="min-w-0"><div className="flex items-center gap-2 text-xs font-semibold text-[#314c35]"><ShoppingBag size={14} className="text-[#438666]" />{currency(order.subtotal_ugx)} · {order.payment_method === 'cash' ? 'Cash on delivery' : 'Mobile Money'}</div><ul className="mt-2 grid gap-1 text-[11px] text-[#89978e]">{order.order_items.map((item) => <li key={item.id}>{item.quantity} × {item.drink_name}{item.size ? ` · ${item.size === 'standard' ? 'Standard' : 'Large'}` : ''}</li>)}</ul></div>
+                            <div className="min-w-0"><div className="flex items-center gap-2 text-xs font-semibold text-[#314c35]"><ShoppingBag size={14} className="text-[#438666]" />{currency(order.subtotal_ugx)} · {order.payment_method === 'cash' ? 'Cash on delivery' : 'Mobile Money'}</div><ul className="mt-2 grid gap-1 text-[11px] text-[#89978e]">{order.order_items.map((item) => <li key={item.id}>{item.quantity} × {item.drink_name}{item.flavor ? " · " + item.flavor : ""}{item.size ? ` · ${item.size === 'standard' ? 'Standard' : 'Large'}` : ''}</li>)}</ul></div>
                             <label className="grid gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[#89978e]">Update status<select aria-label={`Update status for order ${order.id.slice(0, 3)}`} disabled={statusMutation.isPending} value={order.status} onChange={(event) => statusMutation.mutate({ id: order.id, status: event.target.value as OrderStatus })} className="h-10 rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-xs font-medium normal-case tracking-normal text-[#40574a] outline-none focus:border-[#83a98c] disabled:opacity-50">{statuses.map((status) => <option key={status} value={status}>{statusLabel(status)}</option>)}</select></label>
                           </article>)}</div>}
                     {statusMutation.isError && <p role="alert" className="m-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">Couldn’t update the order: {statusMutation.error.message}</p>}

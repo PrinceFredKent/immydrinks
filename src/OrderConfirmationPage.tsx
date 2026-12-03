@@ -4,7 +4,7 @@ import { fetchStoreSettings } from '@/lib/storeSettings'
 import { supabase } from '@/lib/supabase'
 import FloatingNav from '@/components/FloatingNav'
 
-type OrderItem = { id: number; drink_name: string; unit_price_ugx: number; quantity: number; size: 'standard' | 'large' | null }
+type OrderItem = { id: number; drink_name: string; unit_price_ugx: number; quantity: number; size: 'standard' | 'large' | null; flavor: string | null }
 type OrderDetails = {
   id: string
   status: string
@@ -25,7 +25,7 @@ async function fetchOrder(orderId: string): Promise<OrderDetails> {
   if (!supabase) throw new Error('Supabase is not configured.')
   const { data, error } = await supabase
     .from('orders')
-    .select('id, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, order_items(id, drink_name, unit_price_ugx, quantity, size)')
+    .select('id, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, order_items(id, drink_name, unit_price_ugx, quantity, size, flavor)')
     .eq('id', orderId)
     .single()
   if (error) throw error
@@ -63,7 +63,7 @@ export default function OrderConfirmationPage() {
             <div className="mt-5 grid gap-5 md:grid-cols-[1fr_280px]">
               <section className="rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-6">
                 <h2 className="font-heading text-base font-semibold text-[#314c35]">Your drinks</h2>
-                <div className="mt-4 grid gap-4">{order.order_items.map((item) => <div key={item.id} className="flex items-center justify-between gap-4"><div className="min-w-0"><p className="truncate text-sm font-semibold text-[#314c35]">{item.drink_name}</p><p className="mt-1 text-xs text-[#89978e]">{item.size ? `${item.size === 'standard' ? 'Standard' : 'Large'} · ` : ''}Qty {item.quantity} · {currency(item.unit_price_ugx)} each</p></div><p className="shrink-0 text-sm font-medium text-[#506c59]">{currency(item.unit_price_ugx * item.quantity)}</p></div>)}</div>
+                <div className="mt-4 grid gap-4">{order.order_items.map((item) => <div key={item.id} className="flex items-center justify-between gap-4"><div className="min-w-0"><p className="truncate text-sm font-semibold text-[#314c35]">{item.drink_name}{item.flavor ? " · " + item.flavor : ""}</p><p className="mt-1 text-xs text-[#89978e]">{item.size ? `${item.size === 'standard' ? 'Standard' : 'Large'} · ` : ''}Qty {item.quantity} · {currency(item.unit_price_ugx)} each</p></div><p className="shrink-0 text-sm font-medium text-[#506c59]">{currency(item.unit_price_ugx * item.quantity)}</p></div>)}</div>
                 <div className="my-4 border-t border-dashed border-[#e5e9e2]" />
                 <div className="flex justify-between text-sm font-semibold text-[#314c35]"><span>Drinks subtotal</span><span>{currency(order.subtotal_ugx)}</span></div>
               </section>
