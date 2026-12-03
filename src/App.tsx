@@ -4,7 +4,6 @@ import {
   ArrowDownUp,
   ArrowRight,
   Check,
-  ChevronRight,
   Citrus,
   Clock3,
   CupSoda,
@@ -12,7 +11,6 @@ import {
   Plus,
   Search,
   ShoppingBag,
-  Sparkles,
   X,
 } from 'lucide-react'
 import { drinkCategories, fetchDrinks, getDrinkPrice, type Drink, type DrinkSize } from '@/lib/drinks'
@@ -86,24 +84,21 @@ function App() {
         </header>
 
         <main id="home">
-          <section className="relative isolate rounded-[30px] bg-[#eef3e8] px-6 py-8 sm:px-10 sm:py-10 lg:min-h-[340px] lg:px-14 lg:py-12">
+          <section className="relative isolate min-h-[430px] overflow-hidden rounded-[30px] bg-[#eef3e8] px-5 py-7 sm:min-h-0 sm:overflow-visible sm:px-10 sm:py-10 lg:min-h-[340px] lg:px-14 lg:py-12">
             <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[30px]">
               <div className="absolute -right-10 -top-28 size-72 rounded-full bg-[#d5e7d2] blur-2xl sm:right-12 sm:top-[-170px] sm:size-[430px]" />
               <div className="absolute -bottom-28 right-1/4 size-56 rounded-full bg-[#fde8c9] blur-3xl" />
             </div>
-            <div className="relative z-10 max-w-xl">
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/80 bg-white/65 px-3 py-1.5 text-xs font-medium text-[#34765a] backdrop-blur">
-                <Sparkles size={13} /> {featuredDrink ? 'On the home banner today' : 'Freshly made, just for you'}
-              </div>
-              <h1 className="max-w-[540px] font-heading text-[2.65rem] font-semibold leading-[1.04] tracking-[-0.055em] text-[#214b31] sm:text-5xl lg:text-[3.7rem]">
+            <div className="relative z-10 max-w-[64%] sm:max-w-xl">
+              <h1 className="max-w-[540px] font-heading text-[2rem] font-semibold leading-[1.04] tracking-[-0.055em] text-[#214b31] min-[390px]:text-[2.25rem] sm:text-5xl lg:text-[3.7rem]">
                 {featuredDrink ? <>Today’s featured drink: <span className="text-[#df7b16]">{featuredDrink.name}</span></> : <>A little sip of <span className="text-[#df7b16]">something good.</span></>}
               </h1>
-              <p className="mt-4 max-w-sm text-sm leading-6 text-[#61776c] sm:text-base">{featuredDrink?.description || 'Fresh pours, feel-good blends, and your everyday favourites — delivered to your door.'}</p>
+              <p className="mt-3 max-w-sm text-xs leading-5 text-[#61776c] sm:mt-4 sm:text-base sm:leading-6">{featuredDrink?.description || 'Fresh pours, feel-good blends, and your everyday favourites — delivered to your door.'}</p>
               {featuredDrink && <><p className="mt-3 text-sm font-semibold text-[#314c35]">{featuredDrink.has_sizes ? 'Standard · ' : ''}{formatPrice(featuredDrink.price_ugx)}</p>{featuredDrink.has_sizes && <div className="mt-3 flex gap-2">{(['standard', 'large'] as const).map((size) => <button key={size} type="button" onClick={() => setSizeSelections((current) => ({ ...current, [featuredDrink.id]: size }))} aria-pressed={(sizeSelections[featuredDrink.id] ?? 'standard') === size} className={`rounded-full px-3 py-1.5 text-xs font-medium capitalize ${((sizeSelections[featuredDrink.id] ?? 'standard') === size) ? 'bg-white text-[#236742] shadow-sm' : 'bg-white/40 text-[#61776c]'}`}>{size} · {formatPrice(getDrinkPrice(featuredDrink, size))}</button>)}</div>}</>}
-              {featuredDrink ? <button onClick={() => addToCart(featuredDrink.id, featuredDrink.has_sizes ? sizeSelections[featuredDrink.id] ?? 'standard' : null)} className="mt-5 inline-flex items-center gap-3 rounded-full bg-[#176b3a] py-3 pl-5 pr-3 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e]">Add to bag <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></button>
+              {featuredDrink ? <button onClick={() => addToCart(featuredDrink.id, featuredDrink.has_sizes ? sizeSelections[featuredDrink.id] ?? 'standard' : null)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#176b3a] py-2.5 pl-4 pr-2.5 text-xs font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e] sm:mt-5 sm:gap-3 sm:py-3 sm:pl-5 sm:pr-3 sm:text-sm">Add to bag <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></button>
                 : <a href="#menu" className="mt-6 inline-flex items-center gap-3 rounded-full bg-[#176b3a] py-3 pl-5 pr-3 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e]">Explore the menu <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></a>}
             </div>
-            <div className="pointer-events-none absolute right-[2%] top-[-22px] h-[calc(100%+34px)] w-[40%] sm:right-[4%] sm:top-[-38px] sm:h-[calc(100%+52px)] sm:w-[38%] lg:right-[5%] lg:w-[40%]">
+            <div className="pointer-events-none absolute bottom-0 right-0 h-[48%] w-[48%] sm:bottom-auto sm:right-[2%] sm:top-[-22px] sm:h-[calc(100%+34px)] sm:w-[40%] lg:right-[5%] lg:top-[-38px] lg:h-[calc(100%+52px)] lg:w-[40%]">
               {featuredImagePath ? <DrinkImage path={featuredImagePath} alt={featuredDrink?.name ?? ''} loading="eager" className="h-full w-full scale-105 object-contain drop-shadow-[0_22px_22px_rgba(44,74,53,.26)] sm:scale-110" /> : <div className="grid h-full w-full place-items-center text-[112px] drop-shadow-[0_18px_18px_rgba(60,86,61,.16)]" aria-hidden="true">🥤🍊</div>}
             </div>
             <div className="absolute bottom-5 right-5 hidden items-center gap-2 rounded-full border border-white/70 bg-white/75 px-3 py-2 text-xs text-[#4e6e5e] shadow-sm backdrop-blur sm:flex lg:right-10">
@@ -161,18 +156,15 @@ function App() {
             {!isLoading && visibleDrinks.length === 0 && <div className="rounded-3xl border border-dashed border-[#d9e3da] py-12 text-center text-sm text-[#829188]">{search || activeCategory !== 'All drinks' ? 'No drinks match this search. Try another category.' : 'Our menu is being prepared. Please check back soon.'}</div>}
           </section>
 
-          <section className="mt-8 flex items-center justify-between rounded-[22px] border border-[#e9ece4] bg-white/70 px-4 py-4 sm:mt-10 sm:px-6">
-            <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-2xl bg-[#e7f1e8] text-[#438666]"><Sparkles size={18} /></span><div><p className="text-sm font-semibold text-[#314c35]">Good ingredients. Good mood.</p><p className="mt-0.5 text-[11px] text-[#85958c]">Small batches, made with care in Kampala.</p></div></div><ChevronRight size={17} className="text-[#92a197]" />
-          </section>
         </main>
 
         <FloatingNav active="home" />
 
         {selectedDrink && <div className="fixed inset-0 z-[60] flex items-end justify-center md:items-stretch md:justify-end">
           <button type="button" className="absolute inset-0 cursor-default bg-[#15251b]/45 backdrop-blur-[2px]" aria-label="Close drink details" onClick={() => setSelectedDrink(null)} />
-          <section role="dialog" aria-modal="true" aria-labelledby="drink-detail-title" className="relative z-[1] max-h-[92dvh] w-full max-w-[680px] animate-[slide-up_.32s_cubic-bezier(.2,.8,.2,1)] overflow-y-auto rounded-t-[28px] bg-[#fffbf4] shadow-2xl md:h-full md:max-h-full md:max-w-[480px] md:animate-[slide-in-right_.32s_cubic-bezier(.2,.8,.2,1)] md:rounded-none md:rounded-l-[28px]">
-            <div className="relative h-[230px] overflow-hidden bg-[#e7f1e8] sm:h-[280px] md:h-[290px]">
-              {selectedDrink.image_path ? <DrinkImage path={selectedDrink.image_path} alt={selectedDrink.name} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-7xl">🥤</div>}
+          <section role="dialog" aria-modal="true" aria-labelledby="drink-detail-title" className="relative z-[1] max-h-[96dvh] w-full max-w-[680px] animate-[slide-up_.32s_cubic-bezier(.2,.8,.2,1)] overflow-y-auto rounded-t-[28px] bg-[#fffbf4] shadow-2xl md:h-full md:max-h-full md:max-w-[480px] md:animate-[slide-in-right_.32s_cubic-bezier(.2,.8,.2,1)] md:rounded-none md:rounded-l-[28px]">
+            <div className="relative h-[44dvh] min-h-[300px] max-h-[520px] overflow-hidden bg-[#e7f1e8] sm:h-[48dvh] md:h-[290px] md:min-h-0">
+              {selectedDrink.image_path ? <DrinkImage path={selectedDrink.image_path} alt={selectedDrink.name} className="h-full w-full object-contain" /> : <div className="grid h-full place-items-center text-7xl">🥤</div>}
               <button type="button" onClick={() => setSelectedDrink(null)} aria-label="Close details" className="absolute right-4 top-4 grid size-10 place-items-center rounded-full bg-white/90 text-[#40574a] shadow-sm"><X size={18} /></button>
               {selectedDrink.tag && <span className="absolute bottom-4 left-4 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-[#397956] shadow-sm">{selectedDrink.tag}</span>}
             </div>
