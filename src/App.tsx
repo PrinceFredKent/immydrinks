@@ -34,19 +34,20 @@ function App() {
   const [addedFromDetail, setAddedFromDetail] = useState(false)
   const cartLines = useCartStore((state) => state.lines)
   const addToCart = useCartStore((state) => state.add)
-  const { data: drinks = [], isError: drinksError, isLoading } = useQuery({ queryKey: ['drinks'], queryFn: () => fetchDrinks() })
+  const { data: drinks = [], isError: drinksError, isLoading } = useQuery({ queryKey: ['drinks'], queryFn: () => fetchDrinks(), refetchInterval: 60_000 })
   const featuredDrinks = drinks.filter((drink) => drink.show_on_homepage)
+  const featuredSignature = featuredDrinks.map((drink) => drink.id).join(':')
   const [featuredIndex, setFeaturedIndex] = useState(0)
   const featuredDrink = featuredDrinks.length ? featuredDrinks[featuredIndex % featuredDrinks.length] : undefined
   const featuredImagePath = featuredDrink?.banner_image_path ?? featuredDrink?.image_path ?? null
 
   useEffect(() => {
     if (featuredDrinks.length < 2) return
-    const timer = window.setInterval(() => {
+    const timer = window.setTimeout(() => {
       setFeaturedIndex((index) => (index + 1) % featuredDrinks.length)
-    }, 6000)
-    return () => window.clearInterval(timer)
-  }, [featuredDrinks.length])
+    }, 5000)
+    return () => window.clearTimeout(timer)
+  }, [featuredDrinks.length, featuredIndex, featuredSignature])
 
   const visibleDrinks = useMemo(() => {
     const filtered = drinks.filter((drink) => {
@@ -118,7 +119,7 @@ function App() {
               <div className="absolute -right-10 -top-28 size-72 rounded-full bg-[#d5e7d2] blur-2xl sm:right-12 sm:top-[-170px] sm:size-[430px]" />
               <div className="absolute -bottom-28 right-1/4 size-56 rounded-full bg-[#fde8c9] blur-3xl" />
             </div>
-            <div key={featuredDrink?.id ?? 'home-banner'} className="relative z-10 max-w-[82%] animate-[banner-item-enter_.4s_ease-out] sm:max-w-xl">
+            <div key={featuredDrink?.id ?? 'home-banner'} className="banner-glass relative z-10 max-w-[82%] rounded-[22px] border border-white/60 bg-white/45 p-4 shadow-[0_10px_34px_rgba(34,65,47,.08)] backdrop-blur-xl animate-[banner-item-enter_.4s_ease-out] sm:max-w-xl sm:bg-white/40 sm:p-5">
               <h1 className="max-w-[580px] font-heading text-[2rem] font-semibold leading-[1.04] tracking-[-0.055em] text-[#214b31] min-[390px]:text-[2.25rem] sm:text-5xl lg:text-[3.7rem]">
                 {featuredDrink ? <>Today’s featured drink: <span className="text-[#df7b16]">{featuredDrink.name}</span></> : <>A little sip of <span className="text-[#df7b16]">something good.</span></>}
               </h1>

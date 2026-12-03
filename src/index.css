@@ -374,7 +374,6 @@
   :root { color-scheme: dark; }
   html, body { background-color: #111a14 !important; color: #e3ece4; }
   html { background: #111a14; }
-
   [class~="bg-white"], [class*="bg-white/"],
   [class*="bg-[#fffbf4]"], [class*="bg-[#fffefa]"], [class*="bg-[#fffdf8]"],
   [class*="bg-[#fcfdfb]"], [class*="bg-[#fbfcfa]"], [class*="bg-[#f9fbf8]"], [class*="bg-[#f8faf7]"], [class*="bg-[#f7f8f3]"],
@@ -419,4 +418,12 @@
   input::placeholder, textarea::placeholder {
     color: #84968a !important;
   }
+
+  .banner-glass.banner-glass {
+    background-color: rgb(255 255 255 / 12%) !important;
+    border-color: rgb(255 255 255 / 18%) !important;
+    box-shadow: 0 12px 36px rgb(0 0 0 / 13%);
+  }
+  .banner-glass.banner-glass h1 { color: #e3ece4 !important; }
+  .banner-glass.banner-glass p { color: #c1d1c4 !important; }
 }
