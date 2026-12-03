@@ -22,8 +22,6 @@ Add these build environment variables in the Pages project settings:
 - `VITE_SUPABASE_URL`
 - `VITE_SUPABASE_PUBLISHABLE_KEY`
 
-The `public/_redirects` file routes direct requests to client-side app routes back to `index.html`.
-
 In Supabase Auth URL configuration, set the deployed Pages URL as the Site URL and add it (and any custom domain) to the allowed redirect URLs. Google OAuth also needs the deployed `/signup` callback URL allowed.
 
 Run SQL migrations in `supabase/` against the project before using the deployed app. Never add Supabase service-role keys to Pages environment variables; only the publishable key belongs in this browser app.
