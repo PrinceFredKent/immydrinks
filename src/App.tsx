@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   ArrowDownUp,
@@ -37,7 +37,11 @@ function App() {
   const [detailFlavor, setDetailFlavor] = useState('')
   const [detailQuantity, setDetailQuantity] = useState(1)
   const [detailScrolled, setDetailScrolled] = useState(false)
+  const [detailHeaderPinned, setDetailHeaderPinned] = useState(false)
+  const [compactButtonWidth, setCompactButtonWidth] = useState(0)
   const detailsScrollRef = useRef<HTMLDivElement>(null)
+  const detailsHeroRef = useRef<HTMLDivElement>(null)
+  const addButtonContentRef = useRef<HTMLSpanElement>(null)
   const [addedFromDetail, setAddedFromDetail] = useState(false)
   const [favoriteIds, setFavoriteIds] = useState<number[]>([])
   const [favoriteUserId, setFavoriteUserId] = useState<string | null>(null)
@@ -160,11 +164,18 @@ function App() {
     ? [...drinks.filter((drink) => drink.id !== selectedDrink.id && drink.category === selectedDrink.category), ...drinks.filter((drink) => drink.id !== selectedDrink.id && drink.category !== selectedDrink.category)].slice(0, 6)
     : []
 
+  useLayoutEffect(() => {
+    if (!detailScrolled) return
+    const contentWidth = addButtonContentRef.current?.getBoundingClientRect().width ?? 0
+    if (contentWidth) setCompactButtonWidth(Math.min(Math.ceil(contentWidth + 40), window.innerWidth - 40))
+  }, [addedFromDetail, detailFlavor, detailQuantity, detailScrolled, detailSize, selectedDrink?.id])
+
   function openDrinkDetails(drink: Drink) {
     if (detailsScrollRef.current) detailsScrollRef.current.scrollTop = 0
     setSelectedDrink(drink)
     setClosingDetails(false)
     setDetailScrolled(false)
+    setDetailHeaderPinned(false)
     setDetailSize(sizeSelections[drink.id] ?? 'standard')
     setDetailFlavor(flavorSelections[drink.id] ?? '')
     setDetailQuantity(1)
@@ -305,16 +316,27 @@ function App() {
         {selectedDrink && <div className="fixed inset-0 z-[60] flex items-end justify-center md:items-stretch md:justify-end">
           <button type="button" className={`absolute inset-0 cursor-default bg-[#15251b]/45 backdrop-blur-[2px] ${closingDetails ? 'animate-[fade-out_.22s_ease-in_forwards]' : 'animate-[fade-in_.22s_ease-out]'}`} aria-label="Close drink details" onClick={closeDrinkDetails} />
           <section role="dialog" aria-modal="true" aria-labelledby="drink-detail-title" className={`relative z-[1] flex h-[94dvh] max-h-[94dvh] w-full max-w-[680px] flex-col overflow-hidden rounded-t-[22px] bg-[#fffbf4] shadow-2xl md:h-full md:max-h-full md:max-w-[480px] md:rounded-none md:rounded-l-[24px] ${closingDetails ? 'animate-[slide-down_.22s_ease-in_forwards] md:animate-[slide-out-right_.22s_ease-in_forwards]' : 'animate-[slide-up_.24s_ease-out] md:animate-[slide-in-right_.32s_cubic-bezier(.2,.8,.2,1)]'}`}>
-            <div ref={detailsScrollRef} onScroll={(event) => { const collapsed = event.currentTarget.scrollTop > 72; setDetailScrolled((current) => current === collapsed ? current : collapsed) }} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+104px)]">
-              <div className={`sticky top-0 z-20 w-full shrink-0 overflow-hidden bg-[#203a2b] transition-[height] duration-300 ease-out ${detailScrolled ? 'h-[72px]' : 'h-[46dvh] min-h-[270px] max-h-[480px] sm:h-[42dvh] md:h-[310px] md:min-h-0'}`}>
-                {getDrinkImagePath(selectedDrink, detailFlavor) ? <DrinkImage path={getDrinkImagePath(selectedDrink, detailFlavor)!} alt={detailScrolled ? '' : detailFlavor ? `${selectedDrink.name}, ${detailFlavor} flavor` : selectedDrink.name} className={`absolute inset-y-0 left-0 h-full object-cover transition-[width,border-radius] duration-300 ${detailScrolled ? 'w-[76px] rounded-br-2xl' : 'w-full'}`} /> : <div className={`absolute inset-y-0 left-0 grid place-items-center text-6xl transition-[width] duration-300 ${detailScrolled ? 'w-[76px]' : 'w-full'}`}>🥤</div>}
-                <div className={`absolute inset-0 transition-colors duration-300 ${detailScrolled ? 'bg-gradient-to-r from-transparent via-[#203a2b]/15 to-[#203a2b]/60' : 'bg-gradient-to-t from-black/70 via-black/5 to-black/10'}`} />
-                <button type="button" onClick={closeDrinkDetails} aria-label="Close details" className={`absolute right-4 z-10 grid size-10 place-items-center rounded-full bg-white/90 text-[#40574a] shadow-sm transition-all duration-300 hover:rotate-90 ${detailScrolled ? 'top-1/2 -translate-y-1/2' : 'top-4'}`}><X size={18} /></button>
-                {selectedDrink.tag && !detailScrolled && <span className="absolute bottom-[76px] left-4 z-10 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-[#397956] shadow-sm">{selectedDrink.tag}</span>}
-                <div className={`z-10 flex flex-col transition-all duration-300 ${detailScrolled ? 'absolute inset-y-0 left-[88px] right-14 justify-center' : 'absolute inset-x-4 bottom-4'}`}>
-                  <p className={`truncate text-[10px] font-semibold uppercase tracking-[.16em] ${detailScrolled ? 'text-white/70' : 'text-white/85'}`}>{selectedDrink.category}</p>
-                  <h2 id="drink-detail-title" className={`truncate font-heading font-semibold tracking-[-.04em] text-white ${detailScrolled ? 'text-base' : 'mt-1 text-2xl sm:text-3xl'}`}>{selectedDrink.name}</h2>
+            <div ref={detailsScrollRef} onScroll={(event) => {
+              const scrollTop = event.currentTarget.scrollTop
+              const pinned = scrollTop >= (detailsHeroRef.current?.offsetHeight ?? 300) - 72
+              const hasScrolled = scrollTop > 32
+              setDetailScrolled((current) => current === hasScrolled ? current : hasScrolled)
+              setDetailHeaderPinned((current) => current === pinned ? current : pinned)
+            }} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+104px)]">
+              <div ref={detailsHeroRef} className="relative h-[64dvh] min-h-[280px] max-h-[600px] w-full shrink-0 overflow-hidden bg-[#203a2b] sm:h-[52dvh] sm:max-h-[520px] md:h-[310px] md:min-h-0">
+                {getDrinkImagePath(selectedDrink, detailFlavor) ? <DrinkImage path={getDrinkImagePath(selectedDrink, detailFlavor)!} alt={detailFlavor ? `${selectedDrink.name}, ${detailFlavor} flavor` : selectedDrink.name} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-7xl">🥤</div>}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/5 to-black/10" />
+                <button type="button" onClick={closeDrinkDetails} aria-label="Close details" className="absolute right-4 top-4 z-10 grid size-10 place-items-center rounded-full bg-white/90 text-[#40574a] shadow-sm transition-transform hover:rotate-90"><X size={18} /></button>
+                {selectedDrink.tag && <span className="absolute bottom-[76px] left-4 z-10 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-[#397956] shadow-sm">{selectedDrink.tag}</span>}
+                <div className="absolute inset-x-4 bottom-4 z-10 flex flex-col">
+                  <p className="truncate text-[10px] font-semibold uppercase tracking-[.16em] text-white/85">{selectedDrink.category}</p>
+                  <h2 id="drink-detail-title" className="mt-1 truncate font-heading text-2xl font-semibold tracking-[-.04em] text-white sm:text-3xl">{selectedDrink.name}</h2>
                 </div>
+              </div>
+              <div className={`sticky top-0 z-20 -mt-[72px] flex h-[72px] shrink-0 items-center gap-3 bg-[#203a2b] pl-3 pr-16 transition-opacity duration-200 ${detailHeaderPinned ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+                {getDrinkImagePath(selectedDrink, detailFlavor) ? <DrinkImage path={getDrinkImagePath(selectedDrink, detailFlavor)!} alt="" className="size-[60px] shrink-0 rounded-xl object-cover" /> : <span className="grid size-[60px] shrink-0 place-items-center rounded-xl bg-[#294737] text-3xl">🥤</span>}
+                <div className="min-w-0"><p className="truncate text-[9px] font-semibold uppercase tracking-[.14em] text-white/70">{selectedDrink.category}</p><p className="truncate font-heading text-sm font-semibold text-white">{selectedDrink.name}</p></div>
+                <button type="button" onClick={closeDrinkDetails} aria-label="Close details" className="absolute right-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-[#152a1e] text-white shadow-sm"><X size={18} /></button>
               </div>
               <div className="px-5 pb-4 pt-4 sm:px-7 md:px-7">
               {selectedDrink.description?.trim() && <p className="mt-2 text-sm leading-6 text-[#71857a]">{selectedDrink.description}</p>}
@@ -329,8 +351,8 @@ function App() {
               </div>
             </div>
             <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-5 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
-              <button type="button" disabled={Boolean(selectedDrink.flavors?.length && !detailFlavor)} aria-label={addedFromDetail ? 'Added to bag' : `Add ${detailQuantity} ${selectedDrink.name} to bag for ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}`} onClick={() => { for (let index = 0; index < detailQuantity; index += 1) addToCart(selectedDrink.id, selectedDrink.has_sizes ? detailSize : null, detailFlavor || null); setAddedFromDetail(true) }} className={`pointer-events-auto flex h-12 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full bg-[#176b3a] text-sm font-semibold text-white shadow-[0_10px_28px_rgba(20,70,42,.32)] transition-[width,padding,transform] duration-300 ease-out hover:bg-[#12542e] disabled:cursor-not-allowed disabled:bg-[#a8b9aa] ${detailScrolled ? 'w-fit max-w-[90vw] px-5' : 'w-full px-5'}`}>
-                {addedFromDetail ? <><Check size={17} />Added to bag</> : <><ShoppingBag size={17} />{detailScrolled ? `Add ${detailQuantity} · ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}` : `Add ${detailQuantity > 1 ? `${detailQuantity} to bag` : 'to bag'} · ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}`}</>}
+              <button type="button" disabled={Boolean(selectedDrink.flavors?.length && !detailFlavor)} aria-label={addedFromDetail ? 'Added to bag' : `Add ${detailQuantity} ${selectedDrink.name} to bag for ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}`} onClick={() => { for (let index = 0; index < detailQuantity; index += 1) addToCart(selectedDrink.id, selectedDrink.has_sizes ? detailSize : null, detailFlavor || null); setAddedFromDetail(true) }} style={detailScrolled && compactButtonWidth ? { width: `${compactButtonWidth}px` } : undefined} className={`pointer-events-auto flex h-12 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full bg-[#176b3a] px-5 text-sm font-semibold text-white shadow-[0_10px_28px_rgba(20,70,42,.32)] transition-[width,padding,transform] duration-300 ease-out hover:bg-[#12542e] disabled:cursor-not-allowed disabled:bg-[#a8b9aa] ${detailScrolled && compactButtonWidth ? '' : 'w-full'}`}>
+                <span ref={addButtonContentRef} className="inline-flex w-max items-center gap-2">{addedFromDetail ? <><Check size={17} />Added to bag</> : <><ShoppingBag size={17} />Add {detailQuantity} · {formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}</>}</span>
               </button>
             </div>
           </section>
