@@ -26,6 +26,13 @@ function formatDisplayName(value: string) {
     .replace(/(^|[\s'-])(\p{L})/gu, (_match, boundary: string, letter: string) => `${boundary}${letter.toLocaleUpperCase()}`)
 }
 
+function authErrorMessage(error: unknown) {
+  if (error instanceof TypeError && /fetch/i.test(error.message)) {
+    return 'Could not reach the sign-in service. Check your connection and try again. If this keeps happening, the Supabase project URL or its SSL certificate needs to be checked.'
+  }
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.'
+}
+
 export default function SignUpPage() {
   const [addAddress, setAddAddress] = useState(() => window.innerHeight > 700)
   const [neighborhood, setNeighborhood] = useState<'Nasser Road' | 'Nkrumah' | null>(null)
@@ -148,14 +155,19 @@ export default function SignUpPage() {
     }
     if (accountMode === 'signin' && !existingUser) {
       setSaving(true)
-      const credentials = email.includes('@') ? { email, password } : { phone: normalizeUgandanPhone(email), password }
-      const { error: signinError } = await supabase.auth.signInWithPassword(credentials)
-      setSaving(false)
-      if (signinError) {
-        setError(signinError.message)
-        return
+      try {
+        const credentials = email.includes('@') ? { email, password } : { phone: normalizeUgandanPhone(email), password }
+        const { error: signinError } = await supabase.auth.signInWithPassword(credentials)
+        if (signinError) {
+          setError(authErrorMessage(signinError))
+          return
+        }
+        window.location.assign(authDestination())
+      } catch (authError) {
+        setError(authErrorMessage(authError))
+      } finally {
+        setSaving(false)
       }
-      window.location.assign(authDestination())
       return
     }
     if (accountMode === 'signup' && !existingUser && password !== confirmPassword) {
@@ -176,25 +188,30 @@ export default function SignUpPage() {
       floor: addAddress ? String(form.get('floor') ?? '').trim() : null,
       room_number: addAddress ? String(form.get('room') ?? '').trim() : null,
     }
-    const result = existingUser
-      ? await supabase.auth.updateUser({ data: profile })
-      : email
-        ? await supabase.auth.signUp({ email, password, options: { data: profile, emailRedirectTo: `${window.location.origin}/signup?oauth=callback&next=${encodeURIComponent(authDestination())}` } })
-        : await supabase.auth.signUp({ phone, password, options: { data: profile } })
-    setSaving(false)
-    if (result.error) {
-      setError(result.error.message)
-      return
-    }
-    if (existingUser || ('session' in result.data && result.data.session)) {
-      window.location.assign(authDestination())
-      return
-    }
-    if (!email) {
-      setPendingPhone(phone)
-      setMessage(`We sent a verification code to ${phone}. Enter it below to finish creating your account.`)
-    } else {
-      setMessage('Check your email to confirm your account. Your delivery details will be ready when you sign in.')
+    try {
+      const result = existingUser
+        ? await supabase.auth.updateUser({ data: profile })
+        : email
+          ? await supabase.auth.signUp({ email, password, options: { data: profile, emailRedirectTo: `${window.location.origin}/signup?oauth=callback&next=${encodeURIComponent(authDestination())}` } })
+          : await supabase.auth.signUp({ phone, password, options: { data: profile } })
+      if (result.error) {
+        setError(authErrorMessage(result.error))
+        return
+      }
+      if (existingUser || ('session' in result.data && result.data.session)) {
+        window.location.assign(authDestination())
+        return
+      }
+      if (!email) {
+        setPendingPhone(phone)
+        setMessage(`We sent a verification code to ${phone}. Enter it below to finish creating your account.`)
+      } else {
+        setMessage('Check your email to confirm your account. Your delivery details will be ready when you sign in.')
+      }
+    } catch (authError) {
+      setError(authErrorMessage(authError))
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -203,13 +220,18 @@ export default function SignUpPage() {
     if (!supabase) return
     setError('')
     setSaving(true)
-    const { error: verifyError } = await supabase.auth.verifyOtp({ phone: pendingPhone, token: verificationCode.trim(), type: 'sms' })
-    setSaving(false)
-    if (verifyError) {
-      setError(verifyError.message)
-      return
+    try {
+      const { error: verifyError } = await supabase.auth.verifyOtp({ phone: pendingPhone, token: verificationCode.trim(), type: 'sms' })
+      if (verifyError) {
+        setError(authErrorMessage(verifyError))
+        return
+      }
+      window.location.assign(authDestination())
+    } catch (authError) {
+      setError(authErrorMessage(authError))
+    } finally {
+      setSaving(false)
     }
-    window.location.assign(authDestination())
   }
 
   async function signInWithProvider(provider: 'google') {
@@ -231,14 +253,16 @@ export default function SignUpPage() {
       }))
     }
     setSaving(true)
-    const { error: providerError } = await supabase.auth.signInWithOAuth({
-      provider,
-      options: { redirectTo: `${window.location.origin}/signup?oauth=google&next=${encodeURIComponent(authDestination())}` },
-    })
-    if (providerError) {
+    try {
+      const { error: providerError } = await supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: `${window.location.origin}/signup?oauth=google&next=${encodeURIComponent(authDestination())}` },
+      })
+      if (providerError) throw providerError
+    } catch (authError) {
       setSaving(false)
       sessionStorage.removeItem(googleSignupDraftKey)
-      setError(providerError.message)
+      setError(authErrorMessage(authError))
     }
   }
 

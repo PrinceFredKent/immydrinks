@@ -568,7 +568,7 @@
   html, body { background-color: #111a14 !important; color: #e3ece4; }
   html { background: #111a14; }
   [class~="bg-white"], [class*="bg-white/"],
-  [class*="bg-[#fffbf4]"], [class*="bg-[#fffefa]"], [class*="bg-[#fffdf8]"],
+  [class*="bg-[#fffbf4]"], [class*="bg-[#fffefa]"], [class*="bg-[#fffdf8]"], [class*="bg-[#fffdf9]"],
     [class*="bg-[#fcfdfb]"], [class*="bg-[#fbfcfa]"], [class*="bg-[#f9fbf8]"], [class*="bg-[#f8faf7]"], [class*="bg-[#f8faf6]"], [class*="bg-[#f7f8f3]"],
     [class*="bg-[#f7f7f4]"], [class*="bg-[#f6f7f3]"], [class*="bg-[#f5f8f3]"], [class*="bg-[#fafbf8]"], [class*="bg-[#f3f5ee]"] {
     background-color: #1a261e !important;
@@ -578,6 +578,13 @@
   [class*="bg-[#e9f1e8]"], [class*="bg-[#edf5ec]"], [class*="bg-[#f4f8f1]"],
   [class*="bg-[#f1f6f1]"], [class*="bg-[#eef4ee]"], [class*="bg-[#f2f6ef]"], [class*="bg-[#eef1eb]"],
   [class*="bg-[#f3f6ee]"], [class*="bg-[#eaf3e9]"] {
+    background-color: #24382b !important;
+  }
+
+  [class*="bg-[#fff1ed]"] {
+    background-color: #382923 !important;
+  }
+  [class*="bg-[#edf5ed]"], [class*="bg-[#edf5ec]"] {
     background-color: #24382b !important;
   }
 
@@ -597,6 +604,8 @@
   [class*="text-[#a2ada6]"] {
     color: #9bad9f !important;
   }
+  [class*="text-[#9b5140]"] { color: #e19a84 !important; }
+  [class*="text-[#4f7758]"] { color: #a5d0ad !important; }
 
   [class*="border-[#e9ece5]"], [class*="border-[#e9ece4]"], [class*="border-[#e6e8df]"],
   [class*="border-[#e4e9e2]"], [class*="border-[#e2e9e1]"], [class*="border-[#e2e8e0]"], [class*="border-[#e5e9e2]"],
