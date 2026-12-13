@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
-import { ArrowRight, Check, Clock3, LoaderCircle, MapPin, PackageCheck, RefreshCw, ShoppingBag, XCircle } from 'lucide-react'
+import { ArrowRight, Check, Clock3, LoaderCircle, MapPin, PackageCheck, RefreshCw, RotateCcw, ShoppingBag, XCircle } from 'lucide-react'
 import FloatingNav from '@/components/FloatingNav'
 import ConfirmDialog from '@/components/ConfirmDialog'
+import { useCartStore } from '@/lib/cart'
+import { fetchDrinks } from '@/lib/drinks'
 import { supabase } from '@/lib/supabase'
 
 type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'out_for_delivery' | 'completed' | 'cancelled'
@@ -55,7 +57,7 @@ async function fetchOrders(userId: string): Promise<CustomerOrder[]> {
   return (data ?? []) as unknown as CustomerOrder[]
 }
 
-function OrderCard({ order, onCancel, cancelling }: { order: CustomerOrder; onCancel: (order: CustomerOrder) => void; cancelling: boolean }) {
+function OrderCard({ order, onCancel, cancelling, onReorder, reordered }: { order: CustomerOrder; onCancel: (order: CustomerOrder) => void; cancelling: boolean; onReorder: (order: CustomerOrder) => void; reordered: boolean }) {
   const isCancelled = order.status === 'cancelled'
   const currentStep = Math.max(0, statuses.indexOf(order.status))
 
@@ -78,6 +80,7 @@ function OrderCard({ order, onCancel, cancelling }: { order: CustomerOrder; onCa
       <p className="text-[11px] text-[#89978e]">{isCancelled ? 'This order was cancelled.' : order.status === 'completed' ? 'Thanks for ordering with Immy Drinks.' : 'We’ll keep this status updated as your order progresses.'}</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => onCancel(order)} disabled={!canCancelOrder(order.status) || cancelling} title={order.status === 'out_for_delivery' ? 'Orders can’t be cancelled once they’re on the way.' : undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition ${canCancelOrder(order.status) ? 'border-[#eadbd6] text-[#9b5140] hover:bg-[#fff1ed]' : 'cursor-not-allowed border-[#e7e9e5] text-[#9aa49d] opacity-70'}`}>{cancelling ? <LoaderCircle size={13} className="animate-spin" /> : <XCircle size={13} />}{isCancelled ? 'Cancelled' : order.status === 'out_for_delivery' ? 'On the way' : canCancelOrder(order.status) ? 'Cancel order' : 'Can’t cancel'}</button>
+        <button type="button" onClick={() => onReorder(order)} className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition ${reordered ? 'border-[#8ab39a] bg-[#eaf4eb] text-[#4d805d]' : 'border-[#e2e9e1] text-[#4b7057] hover:bg-[#f2f6f0]'}`}>{reordered ? <Check size={13} /> : <RotateCcw size={13} />}{reordered ? 'Added to bag' : 'Reorder'}</button>
         <a href={`/order-confirmation?order_id=${encodeURIComponent(order.id)}`} className="inline-flex items-center gap-1.5 rounded-full border border-[#e2e9e1] px-3.5 py-2 text-[11px] font-semibold text-[#4b7057] transition hover:bg-[#f2f6f0]">Order details <ArrowRight size={13} /></a>
       </div>
     </div>
@@ -97,6 +100,10 @@ export default function MyOrdersPage() {
   const [refreshing, setRefreshing] = useState(false)
   const [filter, setFilter] = useState<OrderFilter>('all')
   const [cancelDialogOrder, setCancelDialogOrder] = useState<CustomerOrder | null>(null)
+  const [reorderedOrderId, setReorderedOrderId] = useState<string | null>(null)
+  const [reorderNotice, setReorderNotice] = useState('')
+  const addToCart = useCartStore((state) => state.add)
+  const drinksQuery = useQuery({ queryKey: ['drinks'], queryFn: () => fetchDrinks(), staleTime: 60_000 })
   const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data])
   const activeCount = orders.filter((order) => !['completed', 'cancelled'].includes(order.status)).length
   const completedCount = orders.filter((order) => order.status === 'completed').length
@@ -140,6 +147,26 @@ export default function MyOrdersPage() {
     }
   }
 
+  function reorder(order: CustomerOrder) {
+    const catalog = drinksQuery.data ?? []
+    let addedCount = 0
+    for (const item of order.order_items) {
+      const match = catalog.find((drink) => drink.name.trim().toLowerCase() === item.drink_name.trim().toLowerCase())
+      if (!match) continue
+      const size = item.size ?? (match.has_sizes ? 'standard' : null)
+      for (let i = 0; i < item.quantity; i += 1) {
+        addToCart(match.id, size, item.flavor ?? null)
+        addedCount += 1
+      }
+    }
+    if (addedCount > 0) {
+      setReorderedOrderId(order.id)
+      setReorderNotice(`Added ${addedCount} ${addedCount === 1 ? 'drink' : 'drinks'} from Order #${order.id.slice(0, 3).toUpperCase()} to your bag.`)
+    } else {
+      setReorderNotice('Those drinks are currently unavailable on the menu.')
+    }
+  }
+
   return <div className="min-h-screen bg-[#fffbf4] px-5 pb-32 text-[#26352a] sm:px-8">
     <div className="mx-auto max-w-[1040px]">
       <header className="flex items-center py-5 sm:py-7"><a href="/" className="flex items-center gap-2.5 text-[#2c4934]" aria-label="Immy Drinks home"><img src="/immy-drinks-logo.png" alt="" className="size-11 object-contain" /><span className="font-heading text-lg font-semibold tracking-tight">Immy Drinks</span></a></header>
@@ -160,7 +187,8 @@ export default function MyOrdersPage() {
                       {([['all', 'All'], ['active', 'In progress'], ['past', 'Past orders']] as const).map(([value, label]) => <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={`rounded-full px-3 py-2 text-[11px] font-medium transition sm:px-4 ${filter === value ? 'bg-[#176b3a] text-white shadow-sm' : 'text-[#62766b] hover:bg-[#f1f6f1]'}`}>{label}<span className={`ml-1.5 ${filter === value ? 'text-white/75' : 'text-[#93a097]'}`}>{value === 'all' ? orders.length : value === 'active' ? activeCount : orders.length - activeCount}</span></button>)}
                     </div>
                     {cancelMutation.isError && <p role="alert" className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">{cancelMutation.error.message}</p>}
-                    {filteredOrders.length ? <div className="mt-4 grid gap-4">{filteredOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} />)}</div>
+                    {reorderNotice && <p role="status" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#edf5ed] px-4 py-3 text-xs text-[#4f7758]"><span>{reorderNotice}</span><a href="/cart" className="font-semibold text-[#176b3a] hover:underline">View bag</a></p>}
+                    {filteredOrders.length ? <div className="mt-4 grid gap-4">{filteredOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} />)}</div>
                       : <section className="mt-4 rounded-[24px] border border-dashed border-[#d9e3da] bg-white/60 px-6 py-10 text-center"><p className="font-heading text-base font-semibold text-[#314c35]">No {filter === 'active' ? 'orders in progress' : 'past orders'}</p><p className="mt-1 text-sm text-[#89978e]">{filter === 'active' ? 'New orders will show up here as soon as they’re placed.' : 'Completed and cancelled orders will appear here.'}</p></section>}
                   </>
                     : <section className="mt-7 grid min-h-[300px] place-items-center rounded-[24px] border border-dashed border-[#d9e3da] bg-white/60 px-6 text-center"><div><span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#e7f1e8] text-[#4b8a65]"><PackageCheck size={23} /></span><h2 className="mt-4 font-heading text-lg font-semibold text-[#314c35]">No orders yet</h2><p className="mt-1 text-sm text-[#89978e]">When you place an order, you can track it here.</p><a href="/#menu" className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#176b3a] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#12542e]">Browse drinks <ArrowRight size={14} /></a></div></section>}

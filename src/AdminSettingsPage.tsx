@@ -2,7 +2,16 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, Clock3, LoaderCircle, MapPin, Save, ShieldCheck, Smartphone } from 'lucide-react'
 import FloatingNav from '@/components/FloatingNav'
-import { fetchStoreSettings, saveStoreSettings, type StoreSettings } from '@/lib/storeSettings'
+import {
+  fetchStoreSettings,
+  isStoreOpenNow,
+  normalizeWeeklyHours,
+  saveStoreSettings,
+  weekdayOptions,
+  type StoreSettings,
+  type WeekdayKey,
+  type WeeklyHours,
+} from '@/lib/storeSettings'
 import { supabase } from '@/lib/supabase'
 
 async function fetchSettingsAdminAccess() {
@@ -17,12 +26,93 @@ function SettingsForm({ initialSettings }: { initialSettings: StoreSettings }) {
   const queryClient = useQueryClient()
   const [mtn, setMtn] = useState(initialSettings.mtn_mobile_money)
   const [airtel, setAirtel] = useState(initialSettings.airtel_money)
+  const [weeklyHours, setWeeklyHours] = useState<WeeklyHours>(() => normalizeWeeklyHours(initialSettings.weekly_hours))
+  const currentlyOpen = isStoreOpenNow(weeklyHours)
   const saveMutation = useMutation({
-    mutationFn: () => saveStoreSettings({ mtn_mobile_money: mtn.trim(), airtel_money: airtel.trim() }),
+    mutationFn: () => saveStoreSettings({
+      mtn_mobile_money: mtn.trim(),
+      airtel_money: airtel.trim(),
+      weekly_hours: weeklyHours,
+    }),
     onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ['store-settings'] }) },
   })
 
+  function updateDay(key: WeekdayKey, patch: Partial<WeeklyHours[WeekdayKey]>) {
+    setWeeklyHours((current) => ({ ...current, [key]: { ...current[key], ...patch } }))
+  }
+
+  function applyMondayToAll() {
+    const mon = weeklyHours.mon
+    setWeeklyHours((current) => {
+      const next = { ...current }
+      for (const { key } of weekdayOptions) {
+        if (next[key].open) next[key] = { ...next[key], start: mon.start, end: mon.end }
+      }
+      return next
+    })
+  }
+
   return <form onSubmit={(event) => { event.preventDefault(); saveMutation.mutate() }} className="grid gap-5 p-5 sm:grid-cols-2 sm:p-7">
+    <div className="grid gap-3 rounded-2xl border border-[#e9ece5] bg-[#fafbf8] p-4 sm:col-span-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-semibold text-[#314c35]">Business hours (Kampala)</p>
+          <p className="mt-0.5 text-[11px] text-[#89978e]">Set open days and hours. The storefront updates automatically.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={applyMondayToAll} className="rounded-full border border-[#e2e9e1] bg-white px-3 py-1 text-[11px] font-medium text-[#5d7165] transition hover:bg-[#f4f8f1]">
+            Copy Mon to open days
+          </button>
+          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${currentlyOpen ? 'bg-[#edf5ec] text-[#4f7758]' : 'bg-[#fff1ed] text-[#9b5140]'}`}>
+            {currentlyOpen ? 'Open' : 'Closed'}
+          </span>
+        </div>
+      </div>
+
+      <div className="divide-y divide-[#edf0ea] rounded-xl border border-[#e9ece5] bg-white">
+        {weekdayOptions.map(({ key, label }) => {
+          const day = weeklyHours[key]
+          return (
+            <div key={key} className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
+              <div className="flex min-w-[140px] items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={day.open}
+                  onChange={(event) => updateDay(key, { open: event.target.checked })}
+                  aria-label={`${label} open`}
+                  className="size-4 accent-[#176b3a]"
+                />
+                <span className={`text-xs font-semibold ${day.open ? 'text-[#314c35]' : 'text-[#89978e]'}`}>{label}</span>
+              </div>
+
+              {day.open ? (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="time"
+                    required
+                    aria-label={`${label} opening time`}
+                    value={day.start}
+                    onChange={(event) => updateDay(key, { start: event.target.value })}
+                    className="h-9 rounded-lg border border-[#e2e8e0] bg-[#fffefa] px-2.5 text-xs text-[#2c4934] outline-none focus:border-[#81ae8d]"
+                  />
+                  <span className="text-xs text-[#89978e]">–</span>
+                  <input
+                    type="time"
+                    required
+                    aria-label={`${label} closing time`}
+                    value={day.end}
+                    onChange={(event) => updateDay(key, { end: event.target.value })}
+                    className="h-9 rounded-lg border border-[#e2e8e0] bg-[#fffefa] px-2.5 text-xs text-[#2c4934] outline-none focus:border-[#81ae8d]"
+                  />
+                </div>
+              ) : (
+                <span className="text-xs font-medium text-[#9b5140]">Closed</span>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
     <label className="grid gap-2 text-xs font-semibold text-[#526b5b]">MTN Mobile Money number
       <input type="tel" autoComplete="tel" value={mtn} onChange={(event) => setMtn(event.target.value)} placeholder="e.g. 0770 000 000" className="h-12 rounded-xl border border-[#e2e8e0] bg-[#fffefa] px-3.5 text-sm font-normal text-[#2c4934] outline-none transition focus:border-[#81ae8d] focus:ring-4 focus:ring-[#176b3a]/10" />
     </label>
@@ -31,8 +121,8 @@ function SettingsForm({ initialSettings }: { initialSettings: StoreSettings }) {
     </label>
     <p className="text-xs leading-5 text-[#819086] sm:col-span-2">These business numbers are shown to customers who select Mobile Money at checkout. Only enter numbers used to receive store payments.</p>
     {saveMutation.isError && <p role="alert" className="rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140] sm:col-span-2">Couldn’t save settings: {saveMutation.error.message}</p>}
-    {saveMutation.isSuccess && <p role="status" className="inline-flex items-center gap-2 text-xs font-medium text-[#4f7758] sm:col-span-2"><Check size={15} />Payment numbers saved to Supabase.</p>}
-    <div className="flex justify-end sm:col-span-2"><button type="submit" disabled={saveMutation.isPending} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-5 text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:cursor-wait disabled:opacity-60">{saveMutation.isPending ? <><LoaderCircle size={16} className="animate-spin" />Saving…</> : <><Save size={16} />Save payment numbers</>}</button></div>
+    {saveMutation.isSuccess && <p role="status" className="inline-flex items-center gap-2 text-xs font-medium text-[#4f7758] sm:col-span-2"><Check size={15} />Store settings saved to Supabase.</p>}
+    <div className="flex justify-end sm:col-span-2"><button type="submit" disabled={saveMutation.isPending} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-5 text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:cursor-wait disabled:opacity-60">{saveMutation.isPending ? <><LoaderCircle size={16} className="animate-spin" />Saving…</> : <><Save size={16} />Save settings</>}</button></div>
   </form>
 }
 

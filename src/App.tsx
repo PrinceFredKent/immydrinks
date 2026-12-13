@@ -17,12 +17,13 @@ import {
 } from 'lucide-react'
 import { drinkCategories, fetchDrinks, getDrinkImagePath, getDrinkPrice, type Drink, type DrinkSize } from '@/lib/drinks'
 import { useCartStore } from '@/lib/cart'
+import { fetchStoreSettings, isStoreOpenNow } from '@/lib/storeSettings'
 import type { Session } from '@supabase/supabase-js'
 import FloatingNav from '@/components/FloatingNav'
 import DrinkImage from '@/components/DrinkImage'
 import { supabase } from '@/lib/supabase'
 
-const categories = ['All drinks', ...drinkCategories]
+const categories = ['All drinks', 'Favorites', ...drinkCategories]
 const formatPrice = (price: number) => `UGX ${price.toLocaleString('en-UG')}`
 
 function App() {
@@ -45,13 +46,22 @@ function App() {
   const [addedFromDetail, setAddedFromDetail] = useState(false)
   const [favoriteIds, setFavoriteIds] = useState<number[]>([])
   const [favoriteUserId, setFavoriteUserId] = useState<string | null>(null)
-  const [favoritesReady, setFavoritesReady] = useState(false)
+  const [favoritesReady, setFavoritesReady] = useState(() => !supabase)
   const [savingFavoriteId, setSavingFavoriteId] = useState<number | null>(null)
   const [favoriteError, setFavoriteError] = useState('')
   const userMetadata = useRef<Record<string, unknown>>({})
   const cartLines = useCartStore((state) => state.lines)
   const addToCart = useCartStore((state) => state.add)
+  const setCartQuantity = useCartStore((state) => state.setQuantity)
   const { data: drinks = [], isError: drinksError, isLoading } = useQuery({ queryKey: ['drinks'], queryFn: () => fetchDrinks(), refetchInterval: 60_000 })
+  const { data: storeSettings } = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings, refetchInterval: 60_000 })
+  const [currentTime, setCurrentTime] = useState(() => new Date())
+  const isStoreOpen = isStoreOpenNow(storeSettings?.weekly_hours, currentTime)
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentTime(new Date()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
   const featuredDrinks = drinks.filter((drink) => drink.show_on_homepage)
   const featuredSignature = featuredDrinks.map((drink) => drink.id).join(':')
   const bannerSlides = featuredDrinks.length ? featuredDrinks : [null]
@@ -63,10 +73,7 @@ function App() {
   const featuredImagePath = featuredDrink?.banner_image_path ?? featuredDrink?.image_path ?? null
 
   useEffect(() => {
-    if (!supabase) {
-      setFavoritesReady(true)
-      return
-    }
+    if (!supabase) return
     let active = true
     function loadFavorites(session: Session | null) {
       if (!active) return
@@ -120,7 +127,8 @@ function App() {
 
   const visibleDrinks = useMemo(() => {
     const filtered = drinks.filter((drink) => {
-      const matchesCategory = activeCategory === 'All drinks' || drink.category === activeCategory
+      const matchesCategory = activeCategory === 'All drinks'
+        || (activeCategory === 'Favorites' ? favoriteIds.includes(drink.id) : drink.category === activeCategory)
       const matchesSearch = `${drink.name} ${drink.description}`.toLowerCase().includes(search.toLowerCase())
       return matchesCategory && matchesSearch
     })
@@ -213,7 +221,7 @@ function App() {
   return (
     <div className="min-h-screen bg-[#fffbf4] text-[#26352a]">
       <div className="mx-auto min-h-screen max-w-[1440px] px-5 pb-32 sm:px-8 lg:px-12">
-        <header className="flex items-center py-5 sm:py-7">
+        <header className="flex items-center justify-between gap-3 py-5 sm:py-7">
           <a className="flex items-center gap-2.5" href="#home" aria-label="Immy Drinks home">
             <img src="/immy-drinks-logo.png" alt="" className="size-11 shrink-0 object-contain" />
             <span className="grid gap-0.5">
@@ -221,6 +229,12 @@ function App() {
               <span className="text-[10px] font-medium tracking-[0.08em] text-[#71857a]">Drink with distinction</span>
             </span>
           </a>
+          <span
+            aria-label={isStoreOpen ? 'Store is open' : 'Store is closed'}
+            className={`rounded-full px-3 py-1 text-xs font-semibold ${isStoreOpen ? 'bg-[#edf5ec] text-[#4f7758]' : 'bg-[#fff1ed] text-[#9b5140]'}`}
+          >
+            {isStoreOpen ? 'Open' : 'Closed'}
+          </span>
         </header>
 
         <main id="home">
@@ -261,7 +275,7 @@ function App() {
             </div>
             <div className="flex gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {categories.map((category, index) => {
-                const Icon = [CupSoda, Citrus, Citrus, IceCreamBowl, CupSoda, CupSoda, CupSoda, IceCreamBowl][index]
+                const Icon = [CupSoda, Heart, Citrus, Citrus, IceCreamBowl, CupSoda, CupSoda, CupSoda, IceCreamBowl][index] ?? CupSoda
                 const active = activeCategory === category
                 return <button key={category} onClick={() => setActiveCategory(category)} className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2.5 text-xs font-medium transition sm:text-sm ${active ? 'bg-[#176b3a] text-white shadow-sm' : 'border border-[#e8e9e2] bg-white text-[#62766b] hover:border-[#b7d0bf] hover:bg-[#f1f6f1]'}`}><Icon size={15} />{category}</button>
               })}
@@ -272,7 +286,15 @@ function App() {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div><h2 className="font-heading text-xl font-semibold tracking-tight text-[#2c4934] sm:text-2xl">Made for your day</h2><p className="mt-1 text-xs text-[#819188]">A few good things we’re pouring today</p></div>
               <div className="flex items-center gap-2">
-                <label className="flex h-10 w-[min(45vw,230px)] items-center gap-2 rounded-full border border-[#e6e8df] bg-white px-3 text-[#819188] focus-within:border-[#8eb69b] sm:w-56"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search drinks" className="min-w-0 flex-1 bg-transparent text-xs text-[#314c35] outline-none placeholder:text-[#a3aea7]" /></label>
+                <label className="flex h-10 w-[min(45vw,230px)] items-center gap-2 rounded-full border border-[#e6e8df] bg-white px-3 text-[#819188] focus-within:border-[#8eb69b] sm:w-56">
+                  <Search size={16} className="shrink-0" />
+                  <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search drinks" className="min-w-0 flex-1 bg-transparent text-xs text-[#314c35] outline-none placeholder:text-[#a3aea7]" />
+                  {search && (
+                    <button type="button" onClick={() => setSearch('')} aria-label="Clear search" className="grid size-5 shrink-0 place-items-center rounded-full text-[#819188] transition hover:bg-[#edf3ee] hover:text-[#314c35]">
+                      <X size={13} />
+                    </button>
+                  )}
+                </label>
                 <button onClick={() => setSortByPrice((current) => !current)} className={`grid size-10 place-items-center rounded-full border transition ${sortByPrice ? 'border-[#176b3a] bg-[#176b3a] text-white' : 'border-[#e6e8df] bg-white text-[#62766b] hover:bg-[#edf3ee]'}`} aria-label="Sort by price" title="Sort by price"><ArrowDownUp size={16} /></button>
               </div>
             </div>
@@ -291,7 +313,29 @@ function App() {
                     <button type="button" onClick={() => openDrinkDetails(drink)} className="absolute inset-0 z-0" aria-label={`View ${drink.name} details`} />
                     {drink.tag && <span className="pointer-events-none absolute left-2.5 top-2.5 z-[1] rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-semibold text-[#397956] shadow-sm backdrop-blur">{drink.tag}</span>}
                     <button type="button" disabled={!favoritesReady || savingFavoriteId !== null} onClick={() => void toggleFavorite(drink.id)} aria-label={favoriteIds.includes(drink.id) ? `Remove ${drink.name} from favorites` : `Add ${drink.name} to favorites`} aria-pressed={favoriteIds.includes(drink.id)} title={favoriteIds.includes(drink.id) ? 'Remove from favorites' : 'Add to favorites'} className={`absolute right-2.5 top-2.5 z-10 grid size-9 place-items-center rounded-full shadow-md transition disabled:cursor-wait disabled:opacity-70 ${favoriteIds.includes(drink.id) ? 'bg-[#fff7f2] text-[#c94d55]' : 'bg-white/95 text-[#526b5b] hover:text-[#c94d55]'}`}><Heart size={17} fill={favoriteIds.includes(drink.id) ? 'currentColor' : 'none'} /></button>
-                    <button onClick={() => drink.flavors?.length ? openDrinkDetails(drink) : addToCart(drink.id, drink.has_sizes ? selectedSize : null)} className={`absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full shadow-md transition ${selectedCount ? 'bg-[#176b3a] text-white' : 'bg-white text-[#176b3a] hover:bg-[#176b3a] hover:text-white'}`} aria-label={drink.flavors?.length ? `Choose a flavor of ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag`}>{drink.flavors?.length ? <Plus size={18} /> : selectedCount ? <Check size={17} /> : <Plus size={18} />}</button>
+                    {!drink.flavors?.length && selectedCount > 0 ? (
+                      <div className="absolute bottom-2.5 right-2.5 z-10 inline-flex h-9 items-center gap-1 rounded-full bg-[#176b3a] px-1 text-white shadow-md">
+                        <button
+                          type="button"
+                          onClick={() => setCartQuantity(drink.id, selectedCount - 1, drink.has_sizes ? selectedSize : null)}
+                          aria-label={`Remove one ${selectedSize} ${drink.name} from bag`}
+                          className="grid size-7 place-items-center rounded-full transition hover:bg-white/15"
+                        >
+                          <Minus size={14} />
+                        </button>
+                        <span className="min-w-[16px] text-center text-xs font-semibold tabular-nums">{selectedCount}</span>
+                        <button
+                          type="button"
+                          onClick={() => addToCart(drink.id, drink.has_sizes ? selectedSize : null)}
+                          aria-label={`Add one more ${selectedSize} ${drink.name} to bag`}
+                          className="grid size-7 place-items-center rounded-full transition hover:bg-white/15"
+                        >
+                          <Plus size={14} />
+                        </button>
+                      </div>
+                    ) : (
+                      <button onClick={() => drink.flavors?.length ? openDrinkDetails(drink) : addToCart(drink.id, drink.has_sizes ? selectedSize : null)} className="absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full bg-white text-[#176b3a] shadow-md transition hover:bg-[#176b3a] hover:text-white" aria-label={drink.flavors?.length ? `Choose a flavor of ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag`}><Plus size={18} /></button>
+                    )}
                   </div>
                   <div className="px-1 pb-1 pt-3">
                     <div className="flex items-start justify-between gap-2"><button type="button" onClick={() => openDrinkDetails(drink)} className="text-left font-heading text-sm font-semibold leading-5 text-[#2c4934] hover:text-[#176b3a] sm:text-base">{drink.name}</button>{count > 0 && <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#e7f2e9] text-[10px] font-semibold text-[#34765a]">{count}</span>}</div>
@@ -305,8 +349,40 @@ function App() {
                 </article>
               })}
             </div>
-            {isLoading && <div className="rounded-3xl border border-dashed border-[#d9e3da] py-12 text-center text-sm text-[#829188]">Loading the menu…</div>}
-            {!isLoading && visibleDrinks.length === 0 && <div className="rounded-3xl border border-dashed border-[#d9e3da] py-12 text-center text-sm text-[#829188]">{search || activeCategory !== 'All drinks' ? 'No drinks match this search. Try another category.' : 'Our menu is being prepared. Please check back soon.'}</div>}
+            {isLoading && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4" aria-label="Loading menu">
+                {Array.from({ length: 8 }).map((_, index) => (
+                  <div key={index} className="animate-pulse overflow-hidden rounded-[22px] border border-[#eeeee8] bg-white p-2.5 sm:rounded-[26px] sm:p-3">
+                    <div className="aspect-[1.22] rounded-[17px] bg-[#eef3e8]" />
+                    <div className="space-y-2 px-1 pb-1 pt-3">
+                      <div className="h-4 w-3/4 rounded-full bg-[#eef3e8]" />
+                      <div className="h-3 w-1/2 rounded-full bg-[#f4f8f1]" />
+                      <div className="mt-3 h-4 w-1/3 rounded-full bg-[#eef3e8]" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {!isLoading && visibleDrinks.length === 0 && (
+              <div className="rounded-3xl border border-dashed border-[#d9e3da] px-5 py-12 text-center text-sm text-[#829188]">
+                <p>
+                  {activeCategory === 'Favorites' && !search
+                    ? 'You haven’t saved any favorite drinks yet.'
+                    : search || activeCategory !== 'All drinks'
+                      ? 'No drinks match this search. Try another category.'
+                      : 'Our menu is being prepared. Please check back soon.'}
+                </p>
+                {(search || activeCategory !== 'All drinks') && (
+                  <button
+                    type="button"
+                    onClick={() => { setSearch(''); setActiveCategory('All drinks') }}
+                    className="mt-3 inline-flex rounded-full bg-[#e7f1e8] px-4 py-2 text-xs font-semibold text-[#176b3a] transition hover:bg-[#dcebdd]"
+                  >
+                    Show all drinks
+                  </button>
+                )}
+              </div>
+            )}
           </section>
 
         </main>

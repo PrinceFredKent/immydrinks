@@ -12,6 +12,7 @@ export default function CartPage() {
   const lines = useCartStore((state) => state.lines)
   const setQuantity = useCartStore((state) => state.setQuantity)
   const remove = useCartStore((state) => state.remove)
+  const clear = useCartStore((state) => state.clear)
   const { data: drinks = [], isLoading, isError } = useQuery({ queryKey: ['drinks', 'cart'], queryFn: () => fetchDrinks(true) })
 
   const items = useMemo(() => lines.map((line) => ({
@@ -23,14 +24,22 @@ export default function CartPage() {
 
   return (
     <div className="min-h-screen bg-[#fffbf4] text-[#26352a]">
-      <div className="mx-auto min-h-screen max-w-[1040px] px-5 pb-12 sm:px-8">
+      <div className="mx-auto min-h-screen max-w-[1040px] px-5 pb-32 sm:px-8">
         <header className="flex items-center py-5 sm:py-7">
           <a href="/" className="flex items-center gap-2.5 text-[#2c4934]" aria-label="Back to Immy Drinks home"><img src="/immy-drinks-logo.png" alt="" className="size-11 shrink-0 object-contain" /><span className="font-heading text-lg font-semibold tracking-tight">Immy Drinks</span></a>
         </header>
 
         <main className="pt-5 sm:pt-10">
           <p className="text-xs font-medium uppercase tracking-[.16em] text-[#83a18d]">Your order</p>
-          <div className="mt-2 flex flex-wrap items-end justify-between gap-2"><h1 className="font-heading text-3xl font-semibold tracking-[-.045em] text-[#214b31] sm:text-4xl">Your bag</h1><p className="pb-1 text-sm text-[#829188]">{itemCount} {itemCount === 1 ? 'item' : 'items'}</p></div>
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
+            <h1 className="font-heading text-3xl font-semibold tracking-[-.045em] text-[#214b31] sm:text-4xl">Your bag</h1>
+            <div className="flex items-center gap-3 pb-1">
+              <p className="text-sm text-[#829188]">{itemCount} {itemCount === 1 ? 'item' : 'items'}</p>
+              {itemCount > 0 && (
+                <button type="button" onClick={clear} className="text-xs font-medium text-[#9b5140] hover:underline">Clear bag</button>
+              )}
+            </div>
+          </div>
 
           {isError && <p role="alert" className="mt-5 rounded-2xl bg-[#fff1ed] px-4 py-3 text-sm text-[#9b5140]">We couldn’t load your drink details. Please try again.</p>}
           {isLoading ? <div className="mt-7 rounded-[26px] border border-[#e9ece5] bg-white py-20 text-center text-sm text-[#899990]">Loading your bag…</div>

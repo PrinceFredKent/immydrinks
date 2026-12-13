@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, MapPin, UserRound } from 'lucide-react'
+import { Check, Lock, MapPin, Smartphone, UserRound } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 
-const inputClass = 'h-11 w-full rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-sm text-[#314c35] outline-none transition placeholder:text-[#a3aea7] focus:border-[#83a98c] focus:ring-2 focus:ring-[#83a98c]/15'
+const inputClass = 'h-10 w-full rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-sm text-[#314c35] outline-none transition placeholder:text-[#a3aea7] focus:border-[#83a98c] focus:ring-2 focus:ring-[#83a98c]/15'
+const labelClass = 'grid min-w-0 gap-1 text-xs font-medium text-[#5d7165]'
+const sectionCardClass = 'rounded-2xl border border-[#e9ece5] bg-[#fafbf8] p-3.5 sm:p-4'
 const requiredMark = <span className="ml-0.5 text-[#d97818]" aria-hidden="true">*</span>
 const googleSignupDraftKey = 'immy-drinks-google-signup-draft'
 
@@ -33,6 +35,18 @@ function authErrorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.'
 }
 
+function evaluatePassword(password: string): { level: 'weak' | 'fair' | 'strong'; label: string; bars: 1 | 2 | 3 } {
+  if (password.length < 8) return { level: 'weak', label: 'Too short (8+ characters)', bars: 1 }
+  let score = 0
+  if (password.length >= 10) score += 1
+  if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1
+  if (/\d/.test(password)) score += 1
+  if (/[^A-Za-z0-9]/.test(password)) score += 1
+  if (score <= 1) return { level: 'weak', label: 'Weak — add numbers or symbols', bars: 1 }
+  if (score <= 2) return { level: 'fair', label: 'Fair password', bars: 2 }
+  return { level: 'strong', label: 'Strong password', bars: 3 }
+}
+
 export default function SignUpPage() {
   const [addAddress, setAddAddress] = useState(() => window.innerHeight > 700)
   const [neighborhood, setNeighborhood] = useState<'Nasser Road' | 'Nkrumah' | null>(null)
@@ -43,6 +57,13 @@ export default function SignUpPage() {
   const [existingUser, setExistingUser] = useState(false)
   const [existingMetadata, setExistingMetadata] = useState<Record<string, unknown>>({})
   const [accountMode, setAccountMode] = useState<'signup' | 'signin'>('signup')
+  const [slideDirection, setSlideDirection] = useState<'left' | 'right' | null>(null)
+  const [emailInput, setEmailInput] = useState('')
+  const [emailStatus, setEmailStatus] = useState<'idle' | 'checking' | 'exists' | 'available' | 'invalid'>('idle')
+  const [passwordInput, setPasswordInput] = useState('')
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('')
+  const [debouncedPassword, setDebouncedPassword] = useState('')
+  const [debouncedConfirmPassword, setDebouncedConfirmPassword] = useState('')
   const [pendingPhone, setPendingPhone] = useState('')
   const [verificationCode, setVerificationCode] = useState('')
   const formRef = useRef<HTMLFormElement>(null)
@@ -266,44 +287,376 @@ export default function SignUpPage() {
     }
   }
 
-  return <div className="flex min-h-dvh items-center justify-center bg-[#0d281a] px-4 py-4 text-[#26352a] sm:p-5 lg:p-6">
-    <main className="mx-auto grid w-full max-w-[1160px] overflow-hidden rounded-[24px] bg-[#fffdf9] shadow-[0_28px_90px_rgba(0,0,0,.28)] sm:rounded-[28px] lg:h-[min(760px,calc(100dvh-48px))] lg:grid-cols-[1fr_1fr]">
-      <aside className="relative order-1 hidden min-h-0 overflow-hidden bg-[#e8ead0] lg:block" aria-label="Freshly blended smoothies"><img src="/auth-smoothies.jpg" alt="Colourful freshly blended smoothies with fruit" className="absolute inset-0 h-full w-full object-cover object-center" /><div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#1e3825]/35 to-transparent" /></aside>
-      <section className="order-2 flex min-h-0 items-center overflow-y-auto px-5 py-5 sm:px-8 lg:px-8 lg:py-5">
-        <div className="mx-auto w-full max-w-[500px]">
-          <header className="mb-4 flex items-center gap-3"><a href="/" className="flex items-center gap-2 text-[#2c4934]" aria-label="Immy Drinks home"><img src="/immy-drinks-logo.png" alt="" className="size-10 object-contain" /><span className="font-heading text-base font-semibold tracking-tight">Immy Drinks</span></a></header>
-          <div className="mb-4 flex items-center gap-2.5"><span className="grid size-9 place-items-center rounded-xl bg-[#e7f1e8] text-[#438666]"><UserRound size={17} /></span><div><p className="text-[10px] font-medium uppercase tracking-[.15em] text-[#83a18d]">Your account</p><h1 className="font-heading text-xl font-semibold tracking-tight text-[#214b31]">{existingUser ? 'Delivery details' : accountMode === 'signin' ? 'Welcome back' : 'Create your account'}</h1></div></div>
-          {!existingUser && !pendingPhone && <div className="mb-3">
-            <button type="button" disabled={saving} onClick={() => signInWithProvider('google')} className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#e5e9e2] bg-white text-[11px] font-medium text-[#40574a] transition hover:bg-[#f7f8f4] disabled:opacity-50"><span className="font-bold text-[#4285f4]">G</span>Continue with Google</button>
-          </div>}
-          {!existingUser && !pendingPhone && <div className="mb-2 flex items-center gap-3 text-[10px] text-[#9aa69e]"><span className="h-px flex-1 bg-[#ecefe9]" />or continue with email or phone<span className="h-px flex-1 bg-[#ecefe9]" /></div>}
-          {!pendingPhone && <form ref={formRef} key={`${existingUser}-${existingEmail}-${accountMode}`} onSubmit={submit} className="grid grid-cols-1 gap-2">
-            {existingUser ? <><p className="rounded-xl bg-[#f4f8f1] px-3 py-2 text-[11px] text-[#5d7165]">Signed in as <span className="font-semibold">{existingEmail || String(existingMetadata.delivery_phone ?? 'your phone account')}</span>. Update your delivery details below.</p><div className="grid grid-cols-2 gap-2.5"><label className="grid min-w-0 gap-1 text-[11px] font-medium text-[#5d7165]"><span>Username{requiredMark}</span><input name="username" required minLength={3} maxLength={24} title="Your name is formatted with normal spacing and capitalization." autoComplete="username" defaultValue={String(existingMetadata.username ?? '')} placeholder="Your name" className={inputClass + ' h-10 min-w-0 px-2 text-[11px]'} /></label><label className="grid min-w-0 gap-1 text-[11px] font-medium text-[#5d7165]"><span>Phone number{requiredMark}</span><input name="phone" type="tel" required autoComplete="tel" defaultValue={String(existingMetadata.delivery_phone ?? '')} placeholder="e.g. 0770 000 000" className={inputClass + ' h-10 min-w-0 px-2 text-[11px]'} /></label></div></> : accountMode === 'signup' ? <>
-              <div className="grid grid-cols-2 gap-2.5"><label className="grid min-w-0 gap-1 text-[11px] font-medium text-[#5d7165]"><span>Username{requiredMark}</span><input name="username" required minLength={3} maxLength={24} title="Your name is formatted with normal spacing and capitalization." autoComplete="username" placeholder="Your name" className={inputClass + ' h-10 min-w-0 px-2 text-[11px]'} /></label>
-                <label className="grid min-w-0 gap-1 text-[11px] font-medium text-[#5d7165]"><span>Phone number{requiredMark}</span><input name="phone" type="tel" required autoComplete="tel" placeholder="e.g. 0770 000 000" className={inputClass + ' h-10 min-w-0 px-2 text-[11px]'} /></label></div>
-              <label className="grid gap-1 text-[11px] font-medium text-[#5d7165]"><span>Email address <span className="font-normal text-[#9aa69e]">(Optional)</span></span><input name="email" type="email" autoComplete="email" placeholder="you@example.com" className={inputClass + ' h-10 text-xs'} /></label>
-              <div className="grid grid-cols-2 gap-2.5"><label className="grid min-w-0 gap-1 text-[11px] font-medium text-[#5d7165]"><span>Password{requiredMark}</span><input name="password" type="password" required minLength={8} autoComplete="new-password" placeholder="8+ characters" className={inputClass + ' h-10 min-w-0 px-2 text-[11px]'} /></label>
-                <label className="grid min-w-0 gap-1 text-[11px] font-medium text-[#5d7165]"><span>Confirm password{requiredMark}</span><input name="confirm_password" type="password" required minLength={8} autoComplete="new-password" placeholder="Re-enter password" className={inputClass + ' h-10 min-w-0 px-2 text-[11px]'} /></label></div>
-            </> : <div className="grid gap-2.5 sm:grid-cols-2">
-              <label className="grid min-w-0 gap-1 text-[11px] font-medium text-[#5d7165]"><span>Email or phone number{requiredMark}</span><input name="identifier" type="text" required autoComplete="username" placeholder="Email or phone" className={inputClass + ' h-10 min-w-0 px-2 text-[11px]'} /></label>
-              <label className="grid min-w-0 gap-1 text-[11px] font-medium text-[#5d7165]"><span>Password{requiredMark}</span><input name="password" type="password" required autoComplete="current-password" placeholder="Your password" className={inputClass + ' h-10 min-w-0 px-2 text-[11px]'} /></label>
-            </div>}
-            {(existingUser || accountMode === 'signup') && <div className="rounded-xl border border-[#e9ece5] p-3">
-              <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-lg bg-[#e7f1e8] text-[#438666]"><MapPin size={14} /></span><div><h2 className="text-xs font-semibold text-[#314c35]">Delivery details</h2><p className="text-[10px] text-[#89978e]">Save your address for quicker checkout.</p></div></div><label className="flex shrink-0 items-center gap-1.5 text-[10px] text-[#62766b]"><input type="checkbox" checked={!addAddress} onChange={(event) => setAddAddress(!event.target.checked)} className="size-3.5 accent-[#176b3a]" />Do it later</label></div>
-              {addAddress && <div className="mt-2.5 grid gap-2.5">
-                <fieldset><legend className="mb-1 text-[10px] font-medium text-[#5d7165]">Street{requiredMark}</legend><div className="grid grid-cols-2 gap-2">{(['Nasser Road', 'Nkrumah'] as const).map((street) => <button key={street} type="button" onClick={() => setNeighborhood(street)} aria-pressed={neighborhood === street} className={`h-9 rounded-lg border px-3 text-xs font-medium transition ${neighborhood === street ? 'border-[#8ab39a] bg-[#f4f8f1] text-[#286849]' : 'border-[#e9ece5] text-[#62766b] hover:bg-[#fffefa]'}`}>{street}</button>)}</div></fieldset>
-                <div className="grid grid-cols-3 gap-2"><label className="grid min-w-0 gap-1 text-[10px] font-medium text-[#5d7165]"><span>Building{requiredMark}</span><input name="building" required={addAddress} defaultValue={String(existingMetadata.building_name ?? '')} placeholder="Building" className={inputClass + ' h-9 px-2 text-[11px]'} /></label><label className="grid min-w-0 gap-1 text-[10px] font-medium text-[#5d7165]"><span>Floor{requiredMark}</span><input name="floor" required={addAddress} defaultValue={String(existingMetadata.floor ?? '')} placeholder="Floor" className={inputClass + ' h-9 px-2 text-[11px]'} /></label><label className="grid min-w-0 gap-1 text-[10px] font-medium text-[#5d7165]"><span>Room{requiredMark}</span><input name="room" required={addAddress} defaultValue={String(existingMetadata.room_number ?? '')} placeholder="Room no." className={inputClass + ' h-9 px-2 text-[11px]'} /></label></div>
-              </div>}
-            </div>}
-            {error && <p role="alert" className="rounded-lg bg-[#fff1ed] px-3 py-2 text-[11px] text-[#9b5140]">{error}</p>}
-            {message && <p role="status" className="rounded-lg bg-[#edf5ed] px-3 py-2 text-[11px] leading-4 text-[#4f7758]">{message}</p>}
-            <button type="submit" disabled={saving} className="mt-0.5 inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-5 text-xs font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60">{saving ? 'Saving…' : <><Check size={14} />{existingUser ? 'Save delivery details' : accountMode === 'signin' ? 'Sign in' : 'Create account'}</>}</button>
-            {!existingUser && <button type="button" onClick={() => { setAccountMode(accountMode === 'signup' ? 'signin' : 'signup'); setError(''); setMessage('') }} className="text-center text-[11px] font-medium text-[#28714d] hover:underline">{accountMode === 'signup' ? 'Already have an account? Sign in' : 'New to Immy Drinks? Create an account'}</button>}
-          </form>}
-          {pendingPhone && error && <p role="alert" className="mb-2 rounded-lg bg-[#fff1ed] px-3 py-2 text-[11px] text-[#9b5140]">{error}</p>}
-          {pendingPhone && <form onSubmit={verifyPhone} className="grid gap-3"><p className="text-xs leading-5 text-[#71857a]">Enter the 6-digit SMS code sent to {pendingPhone}.</p><label className="grid gap-1 text-[11px] font-medium text-[#5d7165]"><span>Verification code{requiredMark}</span><input required inputMode="numeric" autoComplete="one-time-code" value={verificationCode} onChange={(event) => setVerificationCode(event.target.value)} placeholder="000000" className={inputClass + ' h-10 text-center tracking-[.3em]'} /></label><button type="submit" disabled={saving} className="inline-flex h-10 items-center justify-center rounded-full bg-[#176b3a] px-5 text-xs font-semibold text-white disabled:opacity-60">{saving ? 'Verifying…' : 'Verify number'}</button></form>}
-        </div>
-      </section>
-    </main>
-  </div>
+  useEffect(() => {
+    if (existingUser || accountMode !== 'signup') return
+    const trimmed = emailInput.trim().toLowerCase()
+    if (!trimmed) return
+    let active = true
+    const timer = window.setTimeout(async () => {
+      if (!active) return
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+        setEmailStatus('invalid')
+        return
+      }
+      if (!supabase) return
+      setEmailStatus('checking')
+      try {
+        const { data, error: rpcError } = await supabase.rpc('check_email_exists', { email_input: trimmed })
+        if (!active) return
+        if (rpcError) {
+          setEmailStatus('idle')
+          return
+        }
+        setEmailStatus(data ? 'exists' : 'available')
+      } catch {
+        if (active) setEmailStatus('idle')
+      }
+    }, 500)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [emailInput, accountMode, existingUser])
+
+  useEffect(() => {
+    if (existingUser || accountMode !== 'signup') return
+    if (!passwordInput && !confirmPasswordInput) return
+    const timer = window.setTimeout(() => {
+      setDebouncedPassword(passwordInput)
+      setDebouncedConfirmPassword(confirmPasswordInput)
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [passwordInput, confirmPasswordInput, accountMode, existingUser])
+
+  const switchMode = (mode: 'signup' | 'signin') => {
+    if (mode !== accountMode) {
+      setSlideDirection(mode === 'signin' ? 'right' : 'left')
+    }
+    setAccountMode(mode)
+    setEmailInput('')
+    setEmailStatus('idle')
+    setPasswordInput('')
+    setConfirmPasswordInput('')
+    setDebouncedPassword('')
+    setDebouncedConfirmPassword('')
+    setError('')
+    setMessage('')
+  }
+
+  const passwordStrength = debouncedPassword ? evaluatePassword(debouncedPassword) : null
+  const passwordsMatch = debouncedConfirmPassword.length > 0 && debouncedPassword.length > 0
+    ? debouncedPassword === debouncedConfirmPassword
+    : null
+
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-[#0d281a] px-4 py-4 text-[#26352a] sm:p-5 lg:p-6">
+      <main className="mx-auto grid w-full max-w-[1140px] overflow-hidden rounded-[24px] bg-[#fffdf9] shadow-[0_28px_90px_rgba(0,0,0,.28)] sm:rounded-[28px] lg:max-h-[calc(100dvh-48px)] lg:grid-cols-[0.92fr_1.08fr]">
+        <aside className="relative order-1 hidden min-h-0 overflow-hidden bg-[#e8ead0] lg:block" aria-label="Freshly blended smoothies">
+          <img src="/auth-smoothies.jpg" alt="Colourful freshly blended smoothies with fruit" className="absolute inset-0 h-full w-full object-cover object-center" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#1e3825]/35 to-transparent" />
+        </aside>
+
+        <section className="order-2 flex min-h-0 flex-col overflow-x-hidden overflow-y-auto px-5 py-5 sm:px-8 sm:py-6">
+          <div className="mx-auto my-auto w-full max-w-[500px]">
+            <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#e9ece5] pb-3.5">
+              <a href="/" className="flex items-center gap-2 text-[#2c4934]" aria-label="Immy Drinks home">
+                <img src="/immy-drinks-logo.png" alt="" className="size-9 object-contain" />
+                <span className="font-heading text-base font-semibold tracking-tight">Immy Drinks</span>
+              </a>
+
+              {!existingUser && !pendingPhone && (
+                <div className="inline-flex rounded-full border border-[#e9ece5] bg-[#f4f8f1] p-1" role="tablist" aria-label="Account action">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={accountMode === 'signup'}
+                    onClick={() => switchMode('signup')}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${accountMode === 'signup' ? 'bg-[#176b3a] text-white' : 'text-[#5d7165] hover:text-[#214b31]'}`}
+                  >
+                    Create account
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={accountMode === 'signin'}
+                    onClick={() => switchMode('signin')}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${accountMode === 'signin' ? 'bg-[#176b3a] text-white' : 'text-[#5d7165] hover:text-[#214b31]'}`}
+                  >
+                    Sign in
+                  </button>
+                </div>
+              )}
+            </header>
+
+            <h1 className="mb-4 font-heading text-xl font-semibold tracking-tight text-[#214b31]">
+              {pendingPhone ? 'Verify your phone' : existingUser ? 'Delivery details' : accountMode === 'signin' ? 'Welcome back' : 'Create your account'}
+            </h1>
+
+            {!existingUser && !pendingPhone && (
+              <div className="mb-3.5">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => signInWithProvider('google')}
+                  className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#e5e9e2] bg-white text-xs font-medium text-[#40574a] transition hover:bg-[#f7f8f4] disabled:opacity-50"
+                >
+                  <span className="font-bold text-[#4285f4]">G</span>
+                  Continue with Google
+                </button>
+                <div className="mt-3 flex items-center gap-3 text-[11px] text-[#9aa69e]">
+                  <span className="h-px flex-1 bg-[#e9ece5]" />
+                  <span>or</span>
+                  <span className="h-px flex-1 bg-[#e9ece5]" />
+                </div>
+              </div>
+            )}
+
+            {!pendingPhone && (
+              <form
+                ref={formRef}
+                key={`${existingUser}-${existingEmail}-${accountMode}`}
+                onSubmit={submit}
+                className={`grid grid-cols-1 gap-3 ${slideDirection === 'right' ? 'auth-slide-right' : slideDirection === 'left' ? 'auth-slide-left' : ''}`}
+              >
+                {existingUser ? (
+                  <div className={sectionCardClass}>
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="grid size-6 place-items-center rounded-lg bg-[#e7f1e8] text-[#438666]"><UserRound size={14} /></span>
+                        <h2 className="text-xs font-semibold text-[#314c35]">Contact</h2>
+                      </div>
+                      <span className="truncate text-[11px] text-[#89978e]">{existingEmail || String(existingMetadata.delivery_phone ?? '')}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className={labelClass}>
+                        <span>Name{requiredMark}</span>
+                        <input name="username" required minLength={3} maxLength={24} title="Your name is formatted with normal spacing and capitalization." autoComplete="username" defaultValue={String(existingMetadata.username ?? '')} placeholder="Your name" className={inputClass} />
+                      </label>
+                      <label className={labelClass}>
+                        <span>Phone{requiredMark}</span>
+                        <input name="phone" type="tel" required autoComplete="tel" defaultValue={String(existingMetadata.delivery_phone ?? '')} placeholder="0770 000 000" className={inputClass} />
+                      </label>
+                    </div>
+                  </div>
+                ) : accountMode === 'signup' ? (
+                  <div className={sectionCardClass + ' grid gap-3'}>
+                    <div className="flex items-center gap-2">
+                      <span className="grid size-6 place-items-center rounded-lg bg-[#e7f1e8] text-[#438666]"><UserRound size={14} /></span>
+                      <h2 className="text-xs font-semibold text-[#314c35]">Account</h2>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className={labelClass}>
+                        <span>Name{requiredMark}</span>
+                        <input name="username" required minLength={3} maxLength={24} title="Your name is formatted with normal spacing and capitalization." autoComplete="username" placeholder="Your name" className={inputClass} />
+                      </label>
+                      <label className={labelClass}>
+                        <span>Phone{requiredMark}</span>
+                        <input name="phone" type="tel" required autoComplete="tel" placeholder="0770 000 000" className={inputClass} />
+                      </label>
+                    </div>
+                    <label className={labelClass}>
+                      <span className="flex items-center justify-between gap-2">
+                        <span>Email <span className="font-normal text-[#9aa69e]">(Optional)</span></span>
+                        {emailStatus === 'checking' && <span className="text-[11px] font-normal text-[#89978e]">Checking…</span>}
+                        {emailStatus === 'available' && <span className="text-[11px] font-medium text-[#4f7758]">Available</span>}
+                        {emailStatus === 'invalid' && <span className="text-[11px] font-normal text-[#9b5140]">Invalid email</span>}
+                      </span>
+                      <input
+                        name="email"
+                        type="email"
+                        autoComplete="email"
+                        value={emailInput}
+                        onChange={(event) => {
+                          const next = event.target.value
+                          setEmailInput(next)
+                          setEmailStatus('idle')
+                        }}
+                        placeholder="you@example.com"
+                        className={inputClass}
+                      />
+                      {emailStatus === 'exists' && (
+                        <span className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[#9b5140]">
+                          <span>Email already registered.</span>
+                          <button type="button" onClick={() => switchMode('signin')} className="font-semibold text-[#176b3a] hover:underline">
+                            Sign in instead
+                          </button>
+                        </span>
+                      )}
+                    </label>
+                    <div className="grid gap-2 border-t border-[#e9ece5] pt-3">
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <label className={labelClass}>
+                          <span>Password{requiredMark}</span>
+                          <input
+                            name="password"
+                            type="password"
+                            required
+                            minLength={8}
+                            autoComplete="new-password"
+                            value={passwordInput}
+                            onChange={(event) => {
+                              const next = event.target.value
+                              setPasswordInput(next)
+                              if (!next) setDebouncedPassword('')
+                            }}
+                            placeholder="8+ characters"
+                            className={inputClass}
+                          />
+                        </label>
+                        <label className={labelClass}>
+                          <span>Confirm{requiredMark}</span>
+                          <input
+                            name="confirm_password"
+                            type="password"
+                            required
+                            minLength={8}
+                            autoComplete="new-password"
+                            value={confirmPasswordInput}
+                            onChange={(event) => {
+                              const next = event.target.value
+                              setConfirmPasswordInput(next)
+                              if (!next) setDebouncedConfirmPassword('')
+                            }}
+                            placeholder="Re-enter"
+                            className={inputClass}
+                          />
+                        </label>
+                      </div>
+                      {(passwordStrength || passwordsMatch !== null) && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          {passwordStrength ? (
+                            <div className="flex items-center gap-2">
+                              <div className="flex gap-1" aria-hidden="true">
+                                {[1, 2, 3].map((bar) => (
+                                  <span
+                                    key={bar}
+                                    className={`h-1 w-4 rounded-full transition-colors ${
+                                      bar <= passwordStrength.bars
+                                        ? passwordStrength.level === 'weak'
+                                          ? 'bg-[#d97818]'
+                                          : passwordStrength.level === 'fair'
+                                            ? 'bg-[#6b9b76]'
+                                            : 'bg-[#176b3a]'
+                                        : 'bg-[#e9ece5]'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                              <span className={passwordStrength.level === 'weak' ? 'text-[#9b5140]' : 'text-[#4f7758]'}>
+                                {passwordStrength.label}
+                              </span>
+                            </div>
+                          ) : <span />}
+                          {passwordsMatch !== null && (
+                            <span className={passwordsMatch ? 'text-[#4f7758]' : 'text-[#9b5140]'}>
+                              {passwordsMatch ? 'Passwords match' : 'Passwords don’t match'}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className={sectionCardClass + ' grid gap-3'}>
+                    <div className="flex items-center gap-2">
+                      <span className="grid size-6 place-items-center rounded-lg bg-[#e7f1e8] text-[#438666]"><Lock size={14} /></span>
+                      <h2 className="text-xs font-semibold text-[#314c35]">Credentials</h2>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <label className={labelClass}>
+                        <span>Email or phone{requiredMark}</span>
+                        <input name="identifier" type="text" required autoComplete="username" placeholder="Email or phone" className={inputClass} />
+                      </label>
+                      <label className={labelClass}>
+                        <span>Password{requiredMark}</span>
+                        <input name="password" type="password" required autoComplete="current-password" placeholder="Password" className={inputClass} />
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                {(existingUser || accountMode === 'signup') && (
+                  <div className={sectionCardClass}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <span className="grid size-6 place-items-center rounded-lg bg-[#e7f1e8] text-[#438666]"><MapPin size={14} /></span>
+                        <h2 className="text-xs font-semibold text-[#314c35]">Delivery address</h2>
+                      </div>
+                      <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-[#62766b]">
+                        <input type="checkbox" checked={!addAddress} onChange={(event) => setAddAddress(!event.target.checked)} className="size-3.5 accent-[#176b3a]" />
+                        Do it later
+                      </label>
+                    </div>
+
+                    {addAddress && (
+                      <div className="mt-3 grid gap-2.5 border-t border-[#e9ece5] pt-3">
+                        <fieldset>
+                          <legend className="mb-1.5 text-xs font-medium text-[#5d7165]">Street{requiredMark}</legend>
+                          <div className="grid grid-cols-2 gap-2">
+                            {(['Nasser Road', 'Nkrumah'] as const).map((street) => (
+                              <button
+                                key={street}
+                                type="button"
+                                onClick={() => setNeighborhood(street)}
+                                aria-pressed={neighborhood === street}
+                                className={`h-9 rounded-xl border px-3 text-xs font-medium transition ${neighborhood === street ? 'border-[#8ab39a] bg-[#f4f8f1] text-[#286849]' : 'border-[#e9ece5] bg-[#fffefa] text-[#62766b] hover:bg-[#f7f8f4]'}`}
+                              >
+                                {street}
+                              </button>
+                            ))}
+                          </div>
+                        </fieldset>
+                        <div className="grid grid-cols-3 gap-2">
+                          <label className={labelClass}>
+                            <span>Building{requiredMark}</span>
+                            <input name="building" required={addAddress} defaultValue={String(existingMetadata.building_name ?? '')} placeholder="Building" className={inputClass + ' h-9 px-2.5 text-xs'} />
+                          </label>
+                          <label className={labelClass}>
+                            <span>Floor{requiredMark}</span>
+                            <input name="floor" required={addAddress} defaultValue={String(existingMetadata.floor ?? '')} placeholder="Floor" className={inputClass + ' h-9 px-2.5 text-xs'} />
+                          </label>
+                          <label className={labelClass}>
+                            <span>Room{requiredMark}</span>
+                            <input name="room" required={addAddress} defaultValue={String(existingMetadata.room_number ?? '')} placeholder="Room" className={inputClass + ' h-9 px-2.5 text-xs'} />
+                          </label>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {error && <p role="alert" className="rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs text-[#9b5140]">{error}</p>}
+                {message && <p role="status" className="rounded-xl bg-[#edf5ed] px-3.5 py-2.5 text-xs leading-relaxed text-[#4f7758]">{message}</p>}
+
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-6 text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60"
+                >
+                  {saving ? 'Saving…' : <><Check size={15} />{existingUser ? 'Save delivery details' : accountMode === 'signin' ? 'Sign in' : 'Create account'}</>}
+                </button>
+              </form>
+            )}
+
+            {pendingPhone && error && <p role="alert" className="mb-3 rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs text-[#9b5140]">{error}</p>}
+            {pendingPhone && (
+              <form onSubmit={verifyPhone} className={sectionCardClass + ' grid gap-3'}>
+                <div className="flex items-center gap-2">
+                  <span className="grid size-6 place-items-center rounded-lg bg-[#e7f1e8] text-[#438666]"><Smartphone size={14} /></span>
+                  <p className="text-xs text-[#5d7165]">Enter the 6-digit code sent to <span className="font-semibold">{pendingPhone}</span></p>
+                </div>
+                <label className={labelClass}>
+                  <span>Verification code{requiredMark}</span>
+                  <input required inputMode="numeric" autoComplete="one-time-code" value={verificationCode} onChange={(event) => setVerificationCode(event.target.value)} placeholder="000000" className={inputClass + ' text-center font-semibold tracking-[.35em]'} />
+                </label>
+                <button type="submit" disabled={saving} className="inline-flex h-11 items-center justify-center rounded-full bg-[#176b3a] px-6 text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60">
+                  {saving ? 'Verifying…' : 'Verify number'}
+                </button>
+              </form>
+            )}
+          </div>
+        </section>
+      </main>
+    </div>
+  )
 }
