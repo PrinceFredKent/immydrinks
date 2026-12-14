@@ -22,6 +22,9 @@ type AdminNotificationsContextValue = {
   unreadCount: number
   soundEnabled: boolean
   toggleSound: () => Promise<void>
+  pushEnabled: boolean
+  pushAvailable: boolean
+  togglePush: () => Promise<void>
   markRead: (notificationId: string) => Promise<void>
   markAllRead: () => Promise<void>
 }
@@ -29,6 +32,12 @@ type AdminNotificationsContextValue = {
 const AdminNotificationsContext = createContext<AdminNotificationsContextValue | null>(null)
 const unreadCountKey = (userId: string | null) => ['admin-notification-count', userId] as const
 const soundPreferenceKey = 'immy-admin-order-sound'
+
+function applicationServerKeyToBytes(value: string): ArrayBuffer {
+  const padded = value.padEnd(value.length + ((4 - value.length % 4) % 4), '=')
+  const binary = atob(padded.replace(/-/g, '+').replace(/_/g, '/'))
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0)).buffer as ArrayBuffer
+}
 
 async function fetchUnreadCount(userId: string): Promise<number> {
   if (!supabase) throw new Error('Supabase is not configured.')
@@ -84,6 +93,12 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
   const [soundEnabled, setSoundEnabled] = useState(() => {
     try { return window.localStorage.getItem(soundPreferenceKey) === 'enabled' } catch { return false }
   })
+  const [pushEnabled, setPushEnabled] = useState(false)
+  const pushAvailable = typeof window !== 'undefined'
+    && 'serviceWorker' in navigator
+    && 'PushManager' in window
+    && 'Notification' in window
+    && Boolean(import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY)
   const [toasts, setToasts] = useState<AlertToast[]>([])
   const audioContext = useRef<AudioContext | null>(null)
   const seenNotificationIds = useRef(new Set<string>())
@@ -97,6 +112,7 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
       const user = session?.user
       setAdminUserId(user?.id ?? null)
       setIsAdmin(user?.app_metadata?.role === 'admin')
+      if (user?.app_metadata?.role !== 'admin') setPushEnabled(false)
       seenNotificationIds.current.clear()
       setToasts([])
     }
@@ -124,6 +140,33 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
       subscription.unsubscribe()
     }
   }, [queryClient])
+
+  const storePushSubscription = useCallback(async (userId: string, subscription: PushSubscription) => {
+    if (!supabase) throw new Error('Supabase is not configured.')
+    const json = subscription.toJSON()
+    if (!json.endpoint || !json.keys?.p256dh || !json.keys.auth) throw new Error('This browser returned an incomplete push subscription.')
+    const { error } = await supabase.from('admin_push_subscriptions').upsert({
+      admin_user_id: userId,
+      endpoint: json.endpoint,
+      p256dh: json.keys.p256dh,
+      auth: json.keys.auth,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'admin_user_id,endpoint' })
+    if (error) throw error
+  }, [])
+
+  useEffect(() => {
+    if (!pushAvailable || !isAdmin || !adminUserId) return
+    let active = true
+    void navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready)
+      .then((registration) => registration.pushManager.getSubscription())
+      .then(async (subscription) => {
+        if (!subscription || !active) return
+        await storePushSubscription(adminUserId, subscription)
+        if (active) setPushEnabled(true)
+      }).catch(() => { if (active) setPushEnabled(false) })
+    return () => { active = false }
+  }, [adminUserId, isAdmin, pushAvailable, storePushSubscription])
 
   const unreadCountQuery = useQuery({
     queryKey: unreadCountKey(isAdmin ? adminUserId : null),
@@ -177,6 +220,43 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
     }
   }, [soundEnabled])
 
+  const togglePush = useCallback(async () => {
+    if (!isAdmin || !adminUserId || !supabase) throw new Error('Administrator access is required.')
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      throw new Error('This browser does not support background push notifications.')
+    }
+    await navigator.serviceWorker.register('/sw.js')
+    const registration = await navigator.serviceWorker.ready
+    const existing = await registration.pushManager.getSubscription()
+    if (existing) {
+      const endpoint = existing.endpoint
+      await existing.unsubscribe()
+      setPushEnabled(false)
+      const { error } = await supabase.from('admin_push_subscriptions').delete()
+        .eq('admin_user_id', adminUserId).eq('endpoint', endpoint)
+      if (error) throw error
+      return
+    }
+    if (!import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY) throw new Error('Background push needs the VAPID public key configured for this site.')
+    const permission = Notification.permission === 'granted'
+      ? 'granted'
+      : await Notification.requestPermission()
+    if (permission !== 'granted') throw new Error(permission === 'denied'
+      ? 'Notifications are blocked in browser settings. Allow them for this site, then try again.'
+      : 'Notification permission was not granted.')
+    const subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: applicationServerKeyToBytes(import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY!),
+    })
+    try {
+      await storePushSubscription(adminUserId, subscription)
+      setPushEnabled(true)
+    } catch (error) {
+      await subscription.unsubscribe()
+      throw error
+    }
+  }, [adminUserId, isAdmin, storePushSubscription])
+
   useEffect(() => {
     if (!soundEnabled || typeof AudioContext === 'undefined') return
     const unlock = () => {
@@ -202,12 +282,12 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
       oscillator.type = 'sine'
       oscillator.frequency.value = 880
       gain.gain.setValueAtTime(0.0001, context.currentTime)
-      gain.gain.exponentialRampToValueAtTime(0.16, context.currentTime + 0.02)
-      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.42)
+      gain.gain.exponentialRampToValueAtTime(0.5, context.currentTime + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.55)
       oscillator.connect(gain)
       gain.connect(context.destination)
       oscillator.start()
-      oscillator.stop(context.currentTime + 0.44)
+      oscillator.stop(context.currentTime + 0.57)
     } catch {
       // The visible order alert remains available if audio is blocked.
     }
@@ -216,6 +296,17 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
   useEffect(() => {
     if (!supabase || !isAdmin || !adminUserId) return
     let active = true
+    const onServiceWorkerMessage = (event: MessageEvent<{ type?: string; payload?: { notificationId?: string; orderId?: string } }>) => {
+      if (event.data?.type !== 'new-order-push') return
+      const notificationId = event.data.payload?.notificationId
+      const orderId = event.data.payload?.orderId
+      if (!notificationId || !orderId || seenNotificationIds.current.has(notificationId)) return
+      seenNotificationIds.current.add(notificationId)
+      setToasts((current) => [...current, { id: notificationId, orderId }])
+      void playAlertSound()
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate([180, 90, 180])
+    }
+    navigator.serviceWorker?.addEventListener('message', onServiceWorkerMessage)
     const channel = supabase.channel(`admin-order-notifications:${adminUserId}`)
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'orders',
@@ -233,6 +324,7 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
           seenNotificationIds.current.add(notification.id)
           setToasts((current) => [...current, { id: notification.id, orderId: notification.order_id }])
           void playAlertSound()
+          if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate([180, 90, 180])
         }
         void queryClient.invalidateQueries({ queryKey: ['admin-notifications', adminUserId] })
         void queryClient.invalidateQueries({ queryKey: unreadCountKey(adminUserId) })
@@ -248,6 +340,7 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
       })
     return () => {
       active = false
+      navigator.serviceWorker?.removeEventListener('message', onServiceWorkerMessage)
       void supabase?.removeChannel(channel)
     }
   }, [adminUserId, isAdmin, playAlertSound, queryClient])
@@ -272,9 +365,12 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
     unreadCount: unreadCountQuery.data ?? 0,
     soundEnabled,
     toggleSound,
+    pushEnabled,
+    pushAvailable,
+    togglePush,
     markRead,
     markAllRead,
-  }), [adminUserId, isAdmin, isLive, markAllRead, markRead, soundEnabled, toggleSound, unreadCountQuery.data])
+  }), [adminUserId, isAdmin, isLive, markAllRead, markRead, pushAvailable, pushEnabled, soundEnabled, togglePush, toggleSound, unreadCountQuery.data])
 
   return <AdminNotificationsContext.Provider value={value}>
     {children}

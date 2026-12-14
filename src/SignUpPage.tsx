@@ -349,15 +349,15 @@ export default function SignUpPage() {
     : null
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-[#0d281a] px-4 py-4 text-[#26352a] sm:p-5 lg:p-6">
-      <main className="mx-auto grid w-full max-w-[1140px] overflow-hidden rounded-[24px] bg-[#fffdf9] shadow-[0_28px_90px_rgba(0,0,0,.28)] sm:rounded-[28px] lg:max-h-[calc(100dvh-48px)] lg:grid-cols-[0.92fr_1.08fr]">
+    <div className="flex min-h-dvh items-start justify-center bg-[#0d281a] px-3 py-3 text-[#26352a] sm:items-center sm:p-5 lg:p-6">
+      <main className="mx-auto grid w-full max-w-[1140px] overflow-hidden rounded-[24px] bg-[#fffdf9] shadow-[0_28px_90px_rgba(0,0,0,.28)] sm:rounded-[28px] lg:h-[calc(100dvh-48px)] lg:min-h-0 lg:grid-cols-[0.92fr_1.08fr]">
         <aside className="relative order-1 hidden min-h-0 overflow-hidden bg-[#e8ead0] lg:block" aria-label="Freshly blended smoothies">
           <img src="/auth-smoothies.jpg" alt="Colourful freshly blended smoothies with fruit" className="absolute inset-0 h-full w-full object-cover object-center" />
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#1e3825]/35 to-transparent" />
         </aside>
 
-        <section className="order-2 flex min-h-0 flex-col overflow-x-hidden overflow-y-auto px-5 py-5 sm:px-8 sm:py-6">
-          <div className="mx-auto my-auto w-full max-w-[500px]">
+        <section className="auth-scroll-panel order-2 flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 sm:px-8 sm:py-6 lg:py-3">
+          <div className="auth-scroll-content mx-auto my-auto w-full max-w-[500px] py-1">
             <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#e9ece5] pb-3.5">
               <a href="/" className="flex items-center gap-2 text-[#2c4934]" aria-label="Immy Drinks home">
                 <img src="/immy-drinks-logo.png" alt="" className="size-9 object-contain" />
@@ -427,7 +427,7 @@ export default function SignUpPage() {
                       </div>
                       <span className="truncate text-[11px] text-[#89978e]">{existingEmail || String(existingMetadata.delivery_phone ?? '')}</span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5">
                       <label className={labelClass}>
                         <span>Name{requiredMark}</span>
                         <input name="username" required minLength={3} maxLength={24} title="Your name is formatted with normal spacing and capitalization." autoComplete="username" defaultValue={String(existingMetadata.username ?? '')} placeholder="Your name" className={inputClass} />
@@ -484,7 +484,7 @@ export default function SignUpPage() {
                       )}
                     </label>
                     <div className="grid gap-2 border-t border-[#e9ece5] pt-3">
-                      <div className="grid grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5">
                         <label className={labelClass}>
                           <span>Password{requiredMark}</span>
                           <input
@@ -606,7 +606,7 @@ export default function SignUpPage() {
                             ))}
                           </div>
                         </fieldset>
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 min-[520px]:grid-cols-3 gap-2">
                           <label className={labelClass}>
                             <span>Building{requiredMark}</span>
                             <input name="building" required={addAddress} defaultValue={String(existingMetadata.building_name ?? '')} placeholder="Building" className={inputClass + ' h-9 px-2.5 text-xs'} />

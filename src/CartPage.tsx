@@ -7,6 +7,7 @@ import FloatingNav from '@/components/FloatingNav'
 import DrinkImage from '@/components/DrinkImage'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import { fetchStoreSettings } from '@/lib/storeSettings'
+import { useStoreOpenNow } from '@/hooks/useStoreOpenNow'
 
 const currency = (amount: number) => `UGX ${amount.toLocaleString('en-UG')}`
 
@@ -18,7 +19,8 @@ export default function CartPage() {
   const remove = useCartStore((state) => state.remove)
   const clear = useCartStore((state) => state.clear)
   const { data: drinks = [], isLoading, isError } = useQuery({ queryKey: ['drinks', 'cart'], queryFn: () => fetchDrinks(true) })
-  const { data: storeSettings } = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings })
+  const { data: storeSettings } = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings, refetchInterval: 60_000 })
+  const isStoreOpen = useStoreOpenNow(storeSettings?.weekly_hours)
   const contactNumbers = [
     { provider: 'MTN', number: storeSettings?.mtn_mobile_money ?? '' },
     { provider: 'Airtel', number: storeSettings?.airtel_money ?? '' },
@@ -68,19 +70,20 @@ export default function CartPage() {
                   <div className="grid size-[76px] shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#e7f1e8] text-[#5e9270] sm:size-24">{getDrinkImagePath(drink, line.flavor) ? <DrinkImage path={getDrinkImagePath(drink, line.flavor)!} alt={line.flavor ? `${drink.name}, ${line.flavor} flavor` : drink.name} className="h-full w-full object-cover" /> : <ShoppingBag size={20} />}</div>
                   <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div className="min-w-0"><p className="truncate font-heading text-sm font-semibold text-[#314c35] sm:text-base">{drink.name}</p><p className="mt-1 truncate text-[11px] text-[#89978e]">{[line.flavor, size ? (size === 'standard' ? 'Standard' : 'Large') : null].filter(Boolean).join(' · ') || drink.category}</p><p className="mt-2 text-xs font-semibold text-[#506c59]">{currency(price)} each</p></div>
-                    <div className="flex items-center justify-between gap-4 sm:justify-end"><div className="inline-flex items-center rounded-full border border-[#e6ebe4] p-1"><button onClick={() => line.quantity === 1 ? setPendingRemoval({ kind: 'item', line, name: drink.name }) : setQuantity(line.drinkId, line.quantity - 1, size, line.flavor)} className="grid size-7 place-items-center rounded-full text-[#657d6d] hover:bg-[#edf3ee]" aria-label={`Remove one ${line.flavor ? `${line.flavor} ` : ''}${drink.name}`}><Minus size={13} /></button><span className="min-w-7 text-center text-xs font-semibold text-[#314c35]">{line.quantity}</span><button onClick={() => setQuantity(line.drinkId, line.quantity + 1, size, line.flavor)} className="grid size-7 place-items-center rounded-full text-[#176b3a] hover:bg-[#edf3ee]" aria-label={`Add one ${line.flavor ? `${line.flavor} ` : ''}${drink.name}`}><Plus size={13} /></button></div><p className="min-w-20 text-right text-xs font-semibold text-[#314c35]">{currency(price * line.quantity)}</p><button onClick={() => setPendingRemoval({ kind: 'item', line, name: drink.name })} className="grid size-8 place-items-center rounded-full text-[#a18a83] hover:bg-[#fff0ec] hover:text-[#a44f3b]" aria-label={`Remove ${drink.name} from bag`}><Trash2 size={15} /></button></div>
+                    <div className="flex items-center justify-between gap-4 sm:justify-end"><div className="inline-flex items-center rounded-full border border-[#e6ebe4] p-1"><button onClick={() => line.quantity === 1 ? setPendingRemoval({ kind: 'item', line, name: drink.name }) : setQuantity(line.drinkId, line.quantity - 1, size, line.flavor)} className="grid size-7 place-items-center rounded-full text-[#657d6d] hover:bg-[#edf3ee]" aria-label={`Remove one ${line.flavor ? `${line.flavor} ` : ''}${drink.name}`}><Minus size={13} /></button><span className="min-w-7 text-center text-xs font-semibold text-[#314c35]">{line.quantity}</span><button disabled={!isStoreOpen} title={!isStoreOpen ? 'The store is closed. You can’t add drinks right now.' : undefined} onClick={() => setQuantity(line.drinkId, line.quantity + 1, size, line.flavor)} className="grid size-7 place-items-center rounded-full text-[#176b3a] hover:bg-[#edf3ee] disabled:cursor-not-allowed disabled:bg-[#eef0ec] disabled:text-[#9aa49d]" aria-label={!isStoreOpen ? 'The store is closed; adding drinks is unavailable' : `Add one ${line.flavor ? `${line.flavor} ` : ''}${drink.name}`}><Plus size={13} /></button></div><p className="min-w-20 text-right text-xs font-semibold text-[#314c35]">{currency(price * line.quantity)}</p><button onClick={() => setPendingRemoval({ kind: 'item', line, name: drink.name })} className="grid size-8 place-items-center rounded-full text-[#a18a83] hover:bg-[#fff0ec] hover:text-[#a44f3b]" aria-label={`Remove ${drink.name} from bag`}><Trash2 size={15} /></button></div>
                   </div>
                 </article> : <article key={`${line.drinkId}-${line.size ?? 'single'}-${line.flavor ?? ''}`} className="flex items-center justify-between p-4 text-xs text-[#9b5140]"><span>This drink is no longer on the menu.</span><button onClick={() => setPendingRemoval({ kind: 'item', line, name: 'this unavailable drink' })} className="underline">Remove</button></article>)}
               </section>
 
               <aside className="h-fit rounded-[26px] border border-[#e9ece5] bg-white p-5 sm:p-6">
                 <h2 className="font-heading text-base font-semibold text-[#314c35]">Order summary</h2>
+                {!isStoreOpen && <p role="status" className="mt-4 rounded-xl bg-[#f1f2ee] px-3.5 py-3 text-xs leading-5 text-[#68766c]">The store is closed right now. You can review or remove items, but ordering will be available when we reopen.</p>}
                 <div className="mt-5 flex justify-between text-xs text-[#7f8f85]"><span>Subtotal</span><span>{currency(subtotal)}</span></div>
                 <div className="my-4 border-t border-dashed border-[#e5e9e2]" />
                 <div className="flex justify-between text-sm font-semibold text-[#314c35]"><span>Total</span><span>{currency(subtotal)}</span></div>
                 <p className="mt-3 text-[11px] leading-5 text-[#94a098]">Delivery details are confirmed during checkout.</p>
                 <button type="button" onClick={() => setContactSheetOpen(true)} className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#dce7dd] text-xs font-semibold text-[#28734b] transition hover:bg-[#f1f6f1]"><Phone size={14} />Call the store</button>
-                <a href="/checkout" className="mt-5 flex h-11 w-full items-center justify-center rounded-full bg-[#176b3a] text-xs font-semibold text-white transition hover:bg-[#12542e]">Continue to checkout</a>
+                {isStoreOpen ? <a href="/checkout" className="mt-5 flex h-11 w-full items-center justify-center rounded-full bg-[#176b3a] text-xs font-semibold text-white transition hover:bg-[#12542e]">Continue to checkout</a> : <button type="button" disabled className="mt-5 flex h-11 w-full cursor-not-allowed items-center justify-center rounded-full bg-[#e5ece4] text-xs font-semibold text-[#78907d]">Store is closed</button>}
               </aside>
             </div>}
         </main>

@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Clock3, MapPin, PackageCheck, Phone, ShoppingBag } from 'lucide-react'
 import FloatingNav from '@/components/FloatingNav'
 import AdminNavLinks from '@/components/AdminNavLinks'
 import ResponsiveSelect from '@/components/ResponsiveSelect'
 import ConfirmDialog from '@/components/ConfirmDialog'
+import { useAdminNotifications } from '@/components/AdminNotificationsProvider'
 import { supabase } from '@/lib/supabase'
 
 type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'out_for_delivery' | 'completed' | 'cancelled'
@@ -53,6 +54,7 @@ async function updateOrderStatus(id: string, status: OrderStatus) {
 
 export default function AdminOrderDetailsPage() {
   const [cancelPromptOpen, setCancelPromptOpen] = useState(false)
+  const { isAdmin, markRead } = useAdminNotifications()
   const orderId = decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1) ?? '')
   const queryClient = useQueryClient()
   const accessQuery = useQuery({ queryKey: ['admin-access'], queryFn: fetchAdminAccess, retry: false })
@@ -69,6 +71,16 @@ export default function AdminOrderDetailsPage() {
   })
   const order = orderQuery.data
   const activeStep = order ? progressStatuses.indexOf(order.status) : -1
+  const notificationId = new URLSearchParams(window.location.search).get('notification_id')
+
+  useEffect(() => {
+    if (!isAdmin || !notificationId) return
+    void markRead(notificationId).catch(() => {}).finally(() => {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('notification_id')
+      window.history.replaceState({}, '', url)
+    })
+  }, [isAdmin, markRead, notificationId])
 
   return <div className="min-h-screen bg-[#fffbf4] px-5 pb-32 text-[#263d32] sm:px-8">
     <div className="mx-auto max-w-[1180px]">

@@ -4,6 +4,7 @@ import { CreditCard, Home, MapPin, ShoppingBag, Smartphone } from 'lucide-react'
 import { fetchDrinks, getDrinkImagePath, getDrinkPrice, type DrinkSize } from '@/lib/drinks'
 import { useCartStore } from '@/lib/cart'
 import { fetchStoreSettings } from '@/lib/storeSettings'
+import { useStoreOpenNow } from '@/hooks/useStoreOpenNow'
 import { supabase } from '@/lib/supabase'
 import FloatingNav from '@/components/FloatingNav'
 import DrinkImage from '@/components/DrinkImage'
@@ -32,7 +33,8 @@ export default function CheckoutPage() {
   const lines = useCartStore((state) => state.lines)
   const clearCart = useCartStore((state) => state.clear)
   const { data: drinks = [], isLoading, isError } = useQuery({ queryKey: ['drinks', 'checkout'], queryFn: () => fetchDrinks(true) })
-  const settingsQuery = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings })
+  const settingsQuery = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings, refetchInterval: 60_000 })
+  const isStoreOpen = useStoreOpenNow(settingsQuery.data?.weekly_hours)
   const profileQuery = useQuery({ queryKey: ['delivery-profile'], queryFn: fetchDeliveryProfile })
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash')
   const [addressNeighborhood, setAddressNeighborhood] = useState<'Nasser Road' | 'Nkrumah' | ''>('')
@@ -98,6 +100,10 @@ export default function CheckoutPage() {
 
   async function placeOrder() {
     setOrderError('')
+    if (!isStoreOpen) {
+      setOrderError('The store is closed right now. Please come back during store hours to place your order.')
+      return
+    }
     if (!supabase) {
       setOrderError('Checkout is unavailable because Supabase is not configured.')
       return
@@ -189,7 +195,8 @@ export default function CheckoutPage() {
                   <div className="my-4 border-t border-dashed border-[#e5e9e2]" />
                   <div className="flex justify-between text-sm font-semibold text-[#314c35]"><span>Items total</span><span>{currency(subtotal)}</span></div>
                   {orderError && <p role="alert" className="mt-4 rounded-xl bg-[#fff1ed] px-3 py-2 text-xs leading-5 text-[#9b5140]">{orderError}</p>}
-                  <button type="button" onClick={() => void placeOrder()} disabled={orderSaving || !hasDeliveryAddress || items.length === 0} className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#176b3a] text-xs font-semibold text-white transition hover:bg-[#12542e] disabled:cursor-not-allowed disabled:bg-[#e5ece4] disabled:text-[#78907d]">{orderSaving ? 'Placing order…' : 'Place order'}</button>
+                  {!isStoreOpen && <p role="status" className="mt-4 rounded-xl bg-[#f1f2ee] px-3.5 py-3 text-xs leading-5 text-[#68766c]">The store is closed right now. You can’t place this order until we reopen.</p>}
+                  <button type="button" onClick={() => void placeOrder()} disabled={!isStoreOpen || orderSaving || !hasDeliveryAddress || items.length === 0} title={!isStoreOpen ? 'Ordering is unavailable while the store is closed.' : undefined} className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#176b3a] text-xs font-semibold text-white transition hover:bg-[#12542e] disabled:cursor-not-allowed disabled:bg-[#e5ece4] disabled:text-[#78907d]">{!isStoreOpen ? 'Store is closed' : orderSaving ? 'Placing order…' : 'Place order'}</button>
                   <p className="mt-3 text-center text-[10px] leading-4 text-[#9aa69e]">No payment will be taken here. Your payment method is recorded with the order.</p>
                 </aside>
               </div>}

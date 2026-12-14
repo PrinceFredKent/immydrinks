@@ -1,0 +1,5 @@
+[functions.admin-order-push]
+verify_jwt = false
+
+[functions.admin-order-email]
+verify_jwt = false

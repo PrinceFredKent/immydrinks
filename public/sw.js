@@ -1,4 +1,4 @@
-const CACHE_NAME = 'immy-drinks-shell-v2'
+const CACHE_NAME = 'immy-drinks-shell-v3'
 const APP_SHELL = ['/', '/manifest.webmanifest', '/favicon.png', '/icons/icon-192.png', '/icons/icon-512.png']
 
 self.addEventListener('install', (event) => {
@@ -36,4 +36,44 @@ self.addEventListener('fetch', (event) => {
       return response
     })))
   }
+})
+
+self.addEventListener('push', (event) => {
+  event.waitUntil((async () => {
+    const payload = event.data ? event.data.json() : {}
+    const openClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const appIsVisible = openClients.some((client) => client.visibilityState === 'visible')
+    if (appIsVisible) {
+      for (const client of openClients) client.postMessage({ type: 'new-order-push', payload })
+      return
+    }
+    const url = payload.url || '/admin/notifications'
+    await self.registration.showNotification(payload.title || 'New Immy Drinks order', {
+      body: payload.body || 'A new customer order has arrived.',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: payload.tag || 'immy-new-order',
+      renotify: true,
+      silent: false,
+      vibrate: [180, 90, 180],
+      data: { url, notificationId: payload.notificationId, orderId: payload.orderId },
+    })
+  })())
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const requestedTarget = new URL(event.notification.data?.url || '/admin/notifications', self.location.origin)
+  const target = requestedTarget.origin === self.location.origin
+    ? requestedTarget
+    : new URL('/admin/notifications', self.location.origin)
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    for (const client of windows) {
+      if (new URL(client.url).origin !== target.origin) continue
+      await client.navigate(target.href)
+      return client.focus()
+    }
+    return self.clients.openWindow(target.href)
+  })())
 })

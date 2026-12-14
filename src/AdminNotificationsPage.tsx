@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Bell, CheckCheck, ChevronDown, Clock3, ShoppingBag, Volume2, VolumeX } from 'lucide-react'
+import { ArrowRight, Bell, BellRing, CheckCheck, ChevronDown, Clock3, ShoppingBag, Volume2, VolumeX } from 'lucide-react'
 import AdminNavLinks from '@/components/AdminNavLinks'
 import FloatingNav from '@/components/FloatingNav'
 import { useAdminNotifications } from '@/components/AdminNotificationsProvider'
@@ -49,7 +49,7 @@ async function fetchNotifications(adminUserId: string): Promise<AdminNotificatio
 
 export default function AdminNotificationsPage() {
   const queryClient = useQueryClient()
-  const { adminUserId, isAdmin, isLive, unreadCount, soundEnabled, toggleSound, markRead, markAllRead } = useAdminNotifications()
+  const { adminUserId, isAdmin, isLive, unreadCount, soundEnabled, toggleSound, pushEnabled, pushAvailable, togglePush, markRead, markAllRead } = useAdminNotifications()
   const [filter, setFilter] = useState<NotificationFilter>('all')
   const [actionError, setActionError] = useState('')
   const todayKey = getDayKey(new Date())
@@ -116,6 +116,7 @@ export default function AdminNotificationsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span role="status" className={`inline-flex h-9 items-center gap-2 rounded-full px-3 text-[11px] font-medium ${isLive ? 'bg-[#eaf3e9] text-[#4b7b58]' : 'bg-[#f3f5ee] text-[#7e8e84]'}`}><span className={`size-1.5 rounded-full ${isLive ? 'bg-[#438666]' : 'bg-[#a2ada6]'}`} />{isLive ? 'Live' : 'Reconnecting'}</span>
           <button type="button" onClick={() => { void toggleSound().catch(() => setActionError('Sound could not be enabled in this browser. Visual alerts will still appear.')) }} aria-pressed={soundEnabled} className="admin-control inline-flex h-9 items-center gap-2 rounded-full border border-[#e4e9e2] bg-white px-3 text-[11px] font-medium text-[#587064] transition hover:bg-[#f1f6f1]">{soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}{soundEnabled ? 'Sound enabled' : 'Enable order sound'}</button>
+            <button type="button" disabled={!pushAvailable} onClick={() => { void togglePush().catch((error) => setActionError(error instanceof Error ? error.message : 'Could not update push notifications.')) }} aria-pressed={pushEnabled} title={pushAvailable ? 'Receive system notifications when new orders arrive, including while the app is closed' : 'Push is unavailable until the site VAPID key is configured and this browser supports push'} className="admin-control inline-flex h-9 items-center gap-2 rounded-full border border-[#e4e9e2] bg-white px-3 text-[11px] font-medium text-[#587064] transition hover:bg-[#f1f6f1] disabled:cursor-not-allowed disabled:opacity-60">{pushEnabled ? <BellRing size={14} /> : <Bell size={14} />}{pushEnabled ? 'Push enabled' : 'Enable push alerts'}</button>
             <button type="button" onClick={() => void readAll()} disabled={!unreadCount} className="inline-flex h-9 items-center gap-2 rounded-full border border-[#e4e9e2] bg-white px-3 text-[11px] font-medium text-[#587064] transition hover:bg-[#f1f6f1] disabled:cursor-not-allowed disabled:opacity-50"><CheckCheck size={14} />Mark all read</button>
           </div>
         </div>

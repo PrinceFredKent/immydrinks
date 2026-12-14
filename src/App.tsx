@@ -16,7 +16,8 @@ import {
 } from 'lucide-react'
 import { drinkCategories, fetchDrinks, getDrinkImagePath, getDrinkPrice, type Drink, type DrinkSize } from '@/lib/drinks'
 import { useCartStore } from '@/lib/cart'
-import { fetchStoreSettings, isStoreOpenNow } from '@/lib/storeSettings'
+import { fetchStoreSettings } from '@/lib/storeSettings'
+import { useStoreOpenNow } from '@/hooks/useStoreOpenNow'
 import type { Session } from '@supabase/supabase-js'
 import FloatingNav from '@/components/FloatingNav'
 import DrinkImage from '@/components/DrinkImage'
@@ -53,13 +54,7 @@ function App() {
   const setCartQuantity = useCartStore((state) => state.setQuantity)
   const { data: drinks = [], isError: drinksError, isLoading } = useQuery({ queryKey: ['drinks'], queryFn: () => fetchDrinks(), refetchInterval: 60_000 })
   const { data: storeSettings } = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings, refetchInterval: 60_000 })
-  const [currentTime, setCurrentTime] = useState(() => new Date())
-  const isStoreOpen = isStoreOpenNow(storeSettings?.weekly_hours, currentTime)
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setCurrentTime(new Date()), 30_000)
-    return () => window.clearInterval(timer)
-  }, [])
+  const isStoreOpen = useStoreOpenNow(storeSettings?.weekly_hours)
   const featuredDrinks = drinks.filter((drink) => drink.show_on_homepage)
   const featuredSignature = featuredDrinks.map((drink) => drink.id).join(':')
   const bannerSlides = featuredDrinks.length ? featuredDrinks : [null]
@@ -188,7 +183,7 @@ function App() {
   }
 
   function addDetailsToBag() {
-    if (!selectedDrink) return
+    if (!selectedDrink || !isStoreOpen) return
     for (let index = 0; index < detailQuantity; index += 1) {
       addToCart(selectedDrink.id, selectedDrink.has_sizes ? detailSize : null, detailFlavor || null)
     }
@@ -260,7 +255,7 @@ function App() {
                       {drink ? <>Fresh pick: <span className="text-[#df7b16]">{drink.name}</span></> : <>A little sip of <span className="text-[#df7b16]">something good.</span></>}
                     </h1>
                     <p className="mt-3 max-w-sm text-xs leading-5 text-[#61776c] sm:mt-4 sm:text-base sm:leading-6">{drink?.description || 'Fresh pours, feel-good blends, and your everyday favourites — delivered to your door.'}</p>
-                    {drink ? <button onClick={() => drink.flavors?.length ? openDrinkDetails(drink) : addToCart(drink.id, drink.has_sizes ? sizeSelections[drink.id] ?? 'standard' : null)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#176b3a] py-2.5 pl-4 pr-2.5 text-xs font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e] sm:mt-5 sm:gap-3 sm:py-3 sm:pl-5 sm:pr-3 sm:text-sm">{drink.flavors?.length ? 'Choose a flavor' : 'Add to bag'} <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></button>
+                    {drink ? <button type="button" disabled={!isStoreOpen} title={!isStoreOpen ? 'Ordering is unavailable while the store is closed.' : undefined} onClick={() => drink.flavors?.length ? openDrinkDetails(drink) : addToCart(drink.id, drink.has_sizes ? sizeSelections[drink.id] ?? 'standard' : null)} className={`mt-4 inline-flex items-center gap-2 rounded-full py-2.5 pl-4 pr-2.5 text-xs font-medium shadow-[0_8px_20px_rgba(23,107,80,.18)] transition sm:mt-5 sm:gap-3 sm:py-3 sm:pl-5 sm:pr-3 sm:text-sm ${isStoreOpen ? 'bg-[#176b3a] text-white hover:-translate-y-0.5 hover:bg-[#12542e]' : 'cursor-not-allowed bg-[#dfe5df] text-[#78877b] shadow-none'}`}>{isStoreOpen ? drink.flavors?.length ? 'Choose a flavor' : 'Add to bag' : 'Store is closed'} <span className={`grid size-7 place-items-center rounded-full ${isStoreOpen ? 'bg-white/15' : 'bg-black/5'}`}><ArrowRight size={15} /></span></button>
                       : <a href="#menu" className="mt-6 inline-flex items-center gap-3 rounded-full bg-[#176b3a] py-3 pl-5 pr-3 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e]">Explore the menu <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></a>}
                   </div>
                 </div>})}
@@ -306,6 +301,7 @@ function App() {
             </div>
             {drinksError && <p role="status" className="mb-3 rounded-2xl bg-[#fff3e9] px-4 py-3 text-xs text-[#8b5c35]">We couldn’t load the live menu. Please try again in a moment.</p>}
             {favoriteError && <p role="status" className="mb-3 rounded-2xl bg-[#fff3e9] px-4 py-3 text-xs text-[#8b5c35]">{favoriteError}</p>}
+            {!isStoreOpen && <p role="status" className="mb-3 rounded-2xl border border-[#f0ddd5] bg-[#fff3ee] px-4 py-3 text-xs font-medium leading-5 text-[#925642]">We’re closed right now. Add to bag and checkout are unavailable; please come back during store hours.</p>}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
               {visibleDrinks.map((drink) => {
                 const selectedSize = sizeSelections[drink.id] ?? 'standard'
@@ -332,15 +328,17 @@ function App() {
                         <span className="min-w-[16px] text-center text-xs font-semibold tabular-nums">{selectedCount}</span>
                         <button
                           type="button"
+                          disabled={!isStoreOpen}
+                          title={!isStoreOpen ? 'Ordering is unavailable while the store is closed.' : undefined}
                           onClick={() => addToCart(drink.id, drink.has_sizes ? selectedSize : null)}
                           aria-label={`Add one more ${selectedSize} ${drink.name} to bag`}
-                          className="grid size-7 place-items-center rounded-full transition hover:bg-white/15"
+                          className="grid size-7 place-items-center rounded-full transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <Plus size={14} />
                         </button>
                       </div>
                     ) : (
-                      <button onClick={() => drink.flavors?.length ? openDrinkDetails(drink) : addToCart(drink.id, drink.has_sizes ? selectedSize : null)} className="absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full bg-white text-[#176b3a] shadow-md transition hover:bg-[#176b3a] hover:text-white" aria-label={drink.flavors?.length ? `Choose a flavor of ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag`}><Plus size={18} /></button>
+                      <button type="button" disabled={!isStoreOpen} title={!isStoreOpen ? 'Ordering is unavailable while the store is closed.' : undefined} onClick={() => drink.flavors?.length ? openDrinkDetails(drink) : addToCart(drink.id, drink.has_sizes ? selectedSize : null)} className="absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full bg-white text-[#176b3a] shadow-md transition hover:bg-[#176b3a] hover:text-white disabled:cursor-not-allowed disabled:bg-[#e1e6e1] disabled:text-[#8b978c] disabled:shadow-none disabled:hover:bg-[#e1e6e1]" aria-label={isStoreOpen ? drink.flavors?.length ? `Choose a flavor of ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag` : 'Ordering unavailable while the store is closed'}><Plus size={18} /></button>
                     )}
                   </div>
                   <div className="px-1 pb-1 pt-3">
@@ -433,8 +431,8 @@ function App() {
               </div>
             </div>
             <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-5 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
-              <button type="button" disabled={Boolean(selectedDrink.flavors?.length && !detailFlavor)} aria-label={`Add ${detailQuantity} ${selectedDrink.name} to bag for ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}`} onClick={addDetailsToBag} style={detailScrolled && compactButtonWidth ? { width: `${compactButtonWidth}px` } : undefined} className={`pointer-events-auto flex h-12 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full bg-[#176b3a] px-5 text-sm font-semibold text-white shadow-[0_10px_28px_rgba(20,70,42,.32)] transition-[width,padding,transform] duration-300 ease-out hover:bg-[#12542e] disabled:cursor-not-allowed disabled:bg-[#a8b9aa] ${detailScrolled && compactButtonWidth ? '' : 'w-full'}`}>
-                <span ref={addButtonContentRef} className="inline-flex w-max items-center gap-2"><ShoppingBag size={17} />Add {detailQuantity} · {formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}</span>
+              <button type="button" disabled={!isStoreOpen || Boolean(selectedDrink.flavors?.length && !detailFlavor)} aria-label={isStoreOpen ? `Add ${detailQuantity} ${selectedDrink.name} to bag for ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}` : 'Ordering unavailable while the store is closed'} title={!isStoreOpen ? 'Ordering is unavailable while the store is closed.' : undefined} onClick={addDetailsToBag} style={detailScrolled && compactButtonWidth ? { width: `${compactButtonWidth}px` } : undefined} className={`pointer-events-auto flex h-12 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full bg-[#176b3a] px-5 text-sm font-semibold text-white shadow-[0_10px_28px_rgba(20,70,42,.32)] transition-[width,padding,transform] duration-300 ease-out hover:bg-[#12542e] disabled:cursor-not-allowed disabled:bg-[#a8b9aa] disabled:text-[#536454] disabled:shadow-none ${detailScrolled && compactButtonWidth ? '' : 'w-full'}`}>
+                <span ref={addButtonContentRef} className="inline-flex w-max items-center gap-2"><ShoppingBag size={17} />{isStoreOpen ? `Add ${detailQuantity} · ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}` : 'Store is closed'}</span>
               </button>
             </div>
           </section>
