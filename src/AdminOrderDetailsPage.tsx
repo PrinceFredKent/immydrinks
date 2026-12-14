@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Clock3, MapPin, PackageCheck, Phone, ShoppingBag } from 'lucide-react'
 import FloatingNav from '@/components/FloatingNav'
 import AdminNavLinks from '@/components/AdminNavLinks'
 import ResponsiveSelect from '@/components/ResponsiveSelect'
+import ConfirmDialog from '@/components/ConfirmDialog'
 import { supabase } from '@/lib/supabase'
 
 type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'out_for_delivery' | 'completed' | 'cancelled'
@@ -50,6 +52,7 @@ async function updateOrderStatus(id: string, status: OrderStatus) {
 }
 
 export default function AdminOrderDetailsPage() {
+  const [cancelPromptOpen, setCancelPromptOpen] = useState(false)
   const orderId = decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1) ?? '')
   const queryClient = useQueryClient()
   const accessQuery = useQuery({ queryKey: ['admin-access'], queryFn: fetchAdminAccess, retry: false })
@@ -80,14 +83,14 @@ export default function AdminOrderDetailsPage() {
             : orderQuery.isLoading ? <section className="mt-5 rounded-[24px] border border-[#e9ece5] bg-white p-8 text-center text-sm text-[#899990]">Loading order details…</section>
               : orderQuery.isError || !order ? <section role="alert" className="mt-5 rounded-[24px] border border-[#e9ece5] bg-white p-6 sm:p-8"><h1 className="font-heading text-xl font-semibold text-[#214b31]">Order not found</h1><p className="mt-2 text-sm leading-6 text-[#89978e]">{orderQuery.isError ? orderQuery.error.message : 'This order may have been removed.'}</p><a href="/admin/orders" className="mt-5 inline-flex rounded-full bg-[#176b3a] px-5 py-3 text-xs font-semibold text-white">Return to incoming orders</a></section>
                 : <>
-                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-xs font-medium uppercase tracking-[.16em] text-[#83a18d]">Order detail</p><h1 className="mt-2 font-heading text-3xl font-semibold tracking-[-.04em] text-[#214b31] sm:text-4xl">Order #{order.id.slice(0, 3).toUpperCase()}</h1><p className="mt-2 text-sm text-[#7e8e84]">Placed {new Date(order.created_at).toLocaleString('en-UG', { dateStyle: 'medium', timeStyle: 'short' })}</p></div><label className="grid gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[#89978e]">Update status<ResponsiveSelect ariaLabel="Update order status" disabled={statusMutation.isPending} value={order.status} onChange={(status) => statusMutation.mutate(status as OrderStatus)} className="h-11 min-w-48 rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-sm font-medium normal-case tracking-normal text-[#40574a] outline-none focus:border-[#83a98c] disabled:opacity-50" options={statuses.map((status) => ({ value: status, label: statusName(status) }))} /></label></div>
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-xs font-medium uppercase tracking-[.16em] text-[#83a18d]">Order detail</p><h1 className="mt-2 font-heading text-3xl font-semibold tracking-[-.04em] text-[#214b31] sm:text-4xl">Order #{order.id.slice(0, 3).toUpperCase()}</h1><p className="mt-2 text-sm text-[#7e8e84]">Placed {new Date(order.created_at).toLocaleString('en-UG', { dateStyle: 'medium', timeStyle: 'short' })}</p></div><label className="grid gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[#89978e]">Update status<ResponsiveSelect ariaLabel="Update order status" disabled={statusMutation.isPending} value={order.status} onChange={(status) => status === 'cancelled' ? setCancelPromptOpen(true) : statusMutation.mutate(status as OrderStatus)} className="h-11 min-w-48 rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-sm font-medium normal-case tracking-normal text-[#40574a] outline-none focus:border-[#83a98c] disabled:opacity-50" options={statuses.map((status) => ({ value: status, label: statusName(status) }))} /></label></div>
 
                   {statusMutation.isError && <p role="alert" className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">Couldn’t update the order: {statusMutation.error.message}</p>}
                   {statusMutation.isSuccess && <p role="status" className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-[#4f7758]"><Check size={14} />Order status updated.</p>}
 
                   <section className="mt-6 rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-7">
                     <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2"><PackageCheck size={18} className="text-[#438666]" /><h2 className="font-heading text-base font-semibold text-[#314c35]">Order progress</h2></div><span className="rounded-full bg-[#eaf3e9] px-3 py-1.5 text-xs font-semibold capitalize text-[#4b7b58]">{statusName(order.status)}</span></div>
-                    {order.status === 'cancelled' ? <p className="mt-5 rounded-xl bg-[#fff4f0] px-4 py-3 text-sm font-medium text-[#9b5140]">This order was cancelled.</p> : <ol className="mt-6 grid grid-cols-5 gap-2">{progressStatuses.map((status, index) => <li key={status} className="flex flex-col items-center gap-2 text-center"><span className={`grid size-8 place-items-center rounded-full ${index <= activeStep ? 'bg-[#176b3a] text-white' : 'bg-[#eff3ee] text-[#93a097]'}`}>{index < activeStep ? <Check size={15} /> : <span className="size-2 rounded-full bg-current" />}</span><span className={`text-[10px] font-medium capitalize sm:text-xs ${index <= activeStep ? 'text-[#42634f]' : 'text-[#9aa69e]'}`}>{statusName(status)}</span></li>)}</ol>}
+                    {order.status === 'cancelled' ? <p className="admin-order-cancelled mt-5 rounded-xl px-4 py-3 text-sm font-medium">This order was cancelled.</p> : <ol aria-label="Order progress; select a step to update status" className="mt-6 grid grid-cols-5 gap-2">{progressStatuses.map((status, index) => <li key={status} className="flex flex-col items-center gap-2 text-center"><button type="button" onClick={() => statusMutation.mutate(status)} disabled={statusMutation.isPending || order.status === status} aria-label={`Set status to ${statusName(status)}`} aria-current={order.status === status ? 'step' : undefined} className="group flex flex-col items-center gap-2 rounded-lg p-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#438666] disabled:cursor-default"><span className={`grid size-8 place-items-center rounded-full transition ${index <= activeStep ? 'bg-[#176b3a] text-white' : 'bg-[#eff3ee] text-[#93a097]'} ${order.status !== status && !statusMutation.isPending ? 'group-hover:scale-110 group-hover:ring-2 group-hover:ring-[#83a98c]' : ''}`}>{index < activeStep ? <Check size={15} /> : <span className="size-2 rounded-full bg-current" />}</span><span className={`text-[10px] font-medium capitalize sm:text-xs ${index <= activeStep ? 'text-[#42634f]' : 'text-[#9aa69e]'}`}>{statusName(status)}</span></button></li>)}</ol>}
                   </section>
 
                   <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,.8fr)]">
@@ -99,5 +102,6 @@ export default function AdminOrderDetailsPage() {
       </main>
     </div>
     <FloatingNav active="admin-orders" />
+    <ConfirmDialog open={cancelPromptOpen} eyebrow="Cancel order" title="Cancel this order?" description="The customer will see that this order was cancelled. This action changes the order status." confirmLabel="Cancel order" onConfirm={() => statusMutation.mutate('cancelled')} onClose={() => setCancelPromptOpen(false)} />
   </div>
 }

@@ -614,6 +614,8 @@
   }
 }
 
+.admin-order-cancelled { background: #fff4f0; color: #9b5140; }
+
 @media (prefers-color-scheme: dark) {
   :root { color-scheme: dark; }
   html, body { background-color: #111a14 !important; color: #e3ece4; }
@@ -626,6 +628,7 @@
   .admin-notification-row { background: #1a261e !important; color: #c1d1c4; }
   .admin-notification-row[data-unread="true"] { background: #223328 !important; }
   .admin-order-toast { border-color: #3b5142; background: #1a261e; color: #e3ece4; }
+  .admin-order-cancelled { background: #382923; color: #e19a84; }
   .admin-control { border-color: #3b5142 !important; background: #24382b !important; color: #c1d1c4 !important; }
   .admin-control:hover { background: #2d4636 !important; }
   [class~="bg-white"], [class*="bg-white/"],

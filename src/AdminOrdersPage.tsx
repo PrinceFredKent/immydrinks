@@ -4,6 +4,7 @@ import { ArrowRight, ClipboardList, Clock3, MapPin, PackageCheck, Search, Shoppi
 import FloatingNav from '@/components/FloatingNav'
 import ResponsiveSelect from '@/components/ResponsiveSelect'
 import AdminNavLinks from '@/components/AdminNavLinks'
+import ConfirmDialog from '@/components/ConfirmDialog'
 import { supabase } from '@/lib/supabase'
 
 type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'out_for_delivery' | 'completed' | 'cancelled'
@@ -60,6 +61,7 @@ export default function AdminOrdersPage() {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all')
+  const [orderToCancel, setOrderToCancel] = useState<AdminOrder | null>(null)
   const accessQuery = useQuery({ queryKey: ['admin-access'], queryFn: fetchAdminAccess, retry: false })
   const canManageOrders = accessQuery.data?.isAdmin === true
   const ordersQuery = useQuery({
@@ -106,7 +108,7 @@ export default function AdminOrdersPage() {
                           : <div className="divide-y divide-[#f0f2ed]">{filteredOrders.map((order) => <article key={order.id} className="grid gap-4 px-4 py-5 sm:px-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(220px,.8fr)_190px] lg:items-center">
                             <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-[#314c35]">Order #{order.id.slice(0, 8).toUpperCase()}</h3><span className="rounded-full bg-[#f2f6ef] px-2.5 py-1 text-[10px] font-medium capitalize text-[#6d8b73]">{statusLabel(order.status)}</span><span className="text-[10px] text-[#9aa69e]">{new Date(order.created_at).toLocaleString('en-UG', { dateStyle: 'medium', timeStyle: 'short' })}</span></div><div className="mt-3 flex items-start gap-2 text-xs text-[#71857a]"><MapPin size={14} className="mt-0.5 shrink-0 text-[#438666]" /><div><p className="font-medium text-[#40574a]">{order.delivery_neighborhood} · {order.building_name}</p><p className="mt-0.5">Floor {order.floor} · Room {order.room_number}</p><p className="mt-1">{order.delivery_phone}</p></div></div></div>
                             <div className="min-w-0"><div className="flex items-center gap-2 text-xs font-semibold text-[#314c35]"><ShoppingBag size={14} className="text-[#438666]" />{currency(order.subtotal_ugx)} · {order.payment_method === 'cash' ? 'Cash' : 'Mobile Money'}</div><ul className="mt-2 grid gap-1 text-[11px] text-[#89978e]">{order.order_items.map((item) => <li key={item.id}>{item.quantity} × {item.drink_name}{item.flavor ? " · " + item.flavor : ""}{item.size ? ` · ${item.size === 'standard' ? 'Standard' : 'Large'}` : ''}</li>)}</ul><a href={`/admin/orders/${order.id}`} onClick={(event) => { event.preventDefault(); window.location.assign(`/admin/orders/${order.id}`) }} className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#28734b] transition hover:text-[#174f35]">View order details <ArrowRight size={13} /></a></div>
-                            <label className="grid gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[#89978e]">Update status<ResponsiveSelect ariaLabel={`Update status for order ${order.id.slice(0, 3)}`} disabled={statusMutation.isPending} value={order.status} onChange={(status) => statusMutation.mutate({ id: order.id, status: status as OrderStatus })} className="h-10 rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-xs font-medium normal-case tracking-normal text-[#40574a] outline-none focus:border-[#83a98c] disabled:opacity-50" options={statuses.map((status) => ({ value: status, label: statusLabel(status) }))} /></label>
+                            <label className="grid gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[#89978e]">Update status<ResponsiveSelect ariaLabel={`Update status for order ${order.id.slice(0, 3)}`} disabled={statusMutation.isPending} value={order.status} onChange={(status) => status === 'cancelled' ? setOrderToCancel(order) : statusMutation.mutate({ id: order.id, status: status as OrderStatus })} className="h-10 rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-xs font-medium normal-case tracking-normal text-[#40574a] outline-none focus:border-[#83a98c] disabled:opacity-50" options={statuses.map((status) => ({ value: status, label: statusLabel(status) }))} /></label>
                           </article>)}</div>}
                     {statusMutation.isError && <p role="alert" className="m-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">Couldn’t update the order: {statusMutation.error.message}</p>}
                   </section>
@@ -114,5 +116,6 @@ export default function AdminOrdersPage() {
       </main>
     </div>
     <FloatingNav active="admin-orders" />
+    <ConfirmDialog open={Boolean(orderToCancel)} eyebrow="Cancel order" title="Cancel this order?" description={orderToCancel ? `Order #${orderToCancel.id.slice(0, 8).toUpperCase()} will be marked as cancelled. The customer will see the updated status.` : ''} confirmLabel="Cancel order" onConfirm={() => { if (orderToCancel) statusMutation.mutate({ id: orderToCancel.id, status: 'cancelled' }) }} onClose={() => setOrderToCancel(null)} />
   </div>
 }
