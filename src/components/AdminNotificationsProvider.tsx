@@ -21,13 +21,14 @@ type AdminNotificationsContextValue = {
   isLive: boolean
   unreadCount: number
   soundEnabled: boolean
-  enableSound: () => Promise<void>
+  toggleSound: () => Promise<void>
   markRead: (notificationId: string) => Promise<void>
   markAllRead: () => Promise<void>
 }
 
 const AdminNotificationsContext = createContext<AdminNotificationsContextValue | null>(null)
 const unreadCountKey = (userId: string | null) => ['admin-notification-count', userId] as const
+const soundPreferenceKey = 'immy-admin-order-sound'
 
 async function fetchUnreadCount(userId: string): Promise<number> {
   if (!supabase) throw new Error('Supabase is not configured.')
@@ -39,20 +40,33 @@ async function fetchUnreadCount(userId: string): Promise<number> {
   return count ?? 0
 }
 
-function OrderToast({ toast, onClose, onOpen }: { toast: AlertToast; onClose: () => void; onOpen: () => void }) {
+function OrderToast({ toast, onDismiss, onOpen }: { toast: AlertToast; onDismiss: (id: string) => void; onOpen: (toast: AlertToast) => void }) {
+  const [closing, setClosing] = useState(false)
   useEffect(() => {
-    const timeout = window.setTimeout(onClose, 10_000)
+    const timeout = window.setTimeout(() => setClosing(true), 10_000)
     return () => window.clearTimeout(timeout)
-  }, [onClose])
+  }, [])
+  useEffect(() => {
+    if (!closing) return
+    const timeout = window.setTimeout(() => onDismiss(toast.id), 240)
+    return () => window.clearTimeout(timeout)
+  }, [closing, onDismiss, toast.id])
 
-  return <article role="status" className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-[#dbe8dc] bg-[#fffdf9] p-4 shadow-[0_16px_48px_rgba(20,43,29,.22)]">
-    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#e7f1e8] text-[#176b3a]"><Bell size={17} /></span>
-    <div className="min-w-0 flex-1">
-      <p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#73947d]">New order received</p>
-      <button type="button" onClick={onOpen} className="mt-1 block text-left text-sm font-semibold text-[#214b31] hover:underline">Open order #{toast.orderId.slice(0, 8).toUpperCase()}</button>
-      <p className="mt-0.5 text-[11px] text-[#71857a]">Tap to review and update this order.</p>
-    </div>
-    <button type="button" onClick={onClose} aria-label="Dismiss alert" className="grid size-8 shrink-0 place-items-center rounded-full text-[#71857a] hover:bg-[#f1f6f1]"><X size={15} /></button>
+  const open = () => onOpen(toast)
+  return <article className={`admin-order-toast pointer-events-auto relative flex items-start rounded-2xl border p-2 pr-12 shadow-[0_16px_48px_rgba(20,43,29,.22)] ${closing ? 'is-closing' : ''}`}>
+    <a href={`/admin/orders/${toast.orderId}`} onClick={(event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      open()
+    }} className="flex min-w-0 flex-1 items-start gap-3 rounded-xl p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#438666]">
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#e7f1e8] text-[#176b3a]"><Bell size={17} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[10px] font-semibold uppercase tracking-[.14em] text-[#73947d]">New order received</span>
+        <span className="mt-1 block text-left text-sm font-semibold text-[#214b31] hover:underline">Open order #{toast.orderId.slice(0, 8).toUpperCase()}</span>
+        <span className="mt-0.5 block text-[11px] text-[#71857a]">Tap anywhere to review and update this order.</span>
+      </span>
+    </a>
+    <button type="button" onClick={() => setClosing(true)} aria-label="Dismiss alert" className="absolute right-2 top-2 grid size-8 shrink-0 place-items-center rounded-full text-[#71857a] hover:bg-[#f1f6f1]"><X size={15} /></button>
   </article>
 }
 
@@ -67,7 +81,9 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
   const [adminUserId, setAdminUserId] = useState<string | null>(null)
   const [isAdmin, setIsAdmin] = useState(false)
   const [isLive, setIsLive] = useState(false)
-  const [soundEnabled, setSoundEnabled] = useState(false)
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    try { return window.localStorage.getItem(soundPreferenceKey) === 'enabled' } catch { return false }
+  })
   const [toasts, setToasts] = useState<AlertToast[]>([])
   const audioContext = useRef<AudioContext | null>(null)
   const seenNotificationIds = useRef(new Set<string>())
@@ -134,13 +150,38 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
     ])
   }, [adminUserId, isAdmin, queryClient])
 
-  const enableSound = useCallback(async () => {
+  const toggleSound = useCallback(async () => {
+    if (soundEnabled) {
+      setSoundEnabled(false)
+      try { window.localStorage.setItem(soundPreferenceKey, 'disabled') } catch { /* preference storage can be unavailable */ }
+      if (audioContext.current?.state === 'running') void audioContext.current.suspend().catch(() => {})
+      return
+    }
     if (typeof AudioContext === 'undefined') return
     const context = audioContext.current ?? new AudioContext()
     audioContext.current = context
     await context.resume()
-    setSoundEnabled(context.state === 'running')
-  }, [])
+    const enabled = context.state === 'running'
+    setSoundEnabled(enabled)
+    if (enabled) {
+      try { window.localStorage.setItem(soundPreferenceKey, 'enabled') } catch { /* preference storage can be unavailable */ }
+    }
+  }, [soundEnabled])
+
+  useEffect(() => {
+    if (!soundEnabled || typeof AudioContext === 'undefined') return
+    const unlock = () => {
+      const context = audioContext.current ?? new AudioContext()
+      audioContext.current = context
+      if (context.state === 'suspended') void context.resume().catch(() => {})
+    }
+    window.addEventListener('pointerdown', unlock, { once: true })
+    window.addEventListener('keydown', unlock, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('keydown', unlock)
+    }
+  }, [soundEnabled])
 
   const playAlertSound = useCallback(async () => {
     if (!soundEnabled || typeof AudioContext === 'undefined') return
@@ -221,15 +262,15 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
     isLive,
     unreadCount: unreadCountQuery.data ?? 0,
     soundEnabled,
-    enableSound,
+    toggleSound,
     markRead,
     markAllRead,
-  }), [adminUserId, enableSound, isAdmin, isLive, markAllRead, markRead, soundEnabled, unreadCountQuery.data])
+  }), [adminUserId, isAdmin, isLive, markAllRead, markRead, soundEnabled, toggleSound, unreadCountQuery.data])
 
   return <AdminNotificationsContext.Provider value={value}>
     {children}
     {isAdmin && <aside aria-label="New order alerts" aria-live="polite" className="pointer-events-none fixed right-4 top-4 z-[100] grid w-[min(92vw,380px)] gap-2 sm:right-6 sm:top-6">
-      {toasts.map((toast) => <OrderToast key={toast.id} toast={toast} onClose={() => dismissToast(toast.id)} onOpen={() => { void openToast(toast) }} />)}
+      {toasts.map((toast) => <OrderToast key={toast.id} toast={toast} onDismiss={dismissToast} onOpen={(orderToast) => { void openToast(orderToast) }} />)}
     </aside>}
   </AdminNotificationsContext.Provider>
 }

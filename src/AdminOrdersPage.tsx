@@ -113,6 +113,6 @@ export default function AdminOrdersPage() {
                 </>}
       </main>
     </div>
-    <FloatingNav active="home" />
+    <FloatingNav active="admin-orders" />
   </div>
 }
