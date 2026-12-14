@@ -26,10 +26,33 @@ import { supabase } from '@/lib/supabase'
 const categories = ['All drinks', 'Favorites', ...drinkCategories]
 const formatPrice = (price: number) => `UGX ${price.toLocaleString('en-UG')}`
 
+function drinkShuffleHash(seed: string, drinkId: number) {
+  let hash = 2166136261
+  for (const character of `${seed}:${drinkId}`) {
+    hash ^= character.charCodeAt(0)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}
+
+function getVisitShuffleSeed() {
+  const key = 'immy-drinks-menu-order-seed'
+  try {
+    const existingSeed = window.sessionStorage.getItem(key)
+    if (existingSeed) return existingSeed
+    const nextSeed = Math.random().toString(36).slice(2)
+    window.sessionStorage.setItem(key, nextSeed)
+    return nextSeed
+  } catch {
+    return Math.random().toString(36).slice(2)
+  }
+}
+
 function App() {
   const [activeCategory, setActiveCategory] = useState('All drinks')
   const [search, setSearch] = useState('')
   const [sortByPrice, setSortByPrice] = useState(false)
+  const [drinkShuffleSeed] = useState(getVisitShuffleSeed)
   const [sizeSelections, setSizeSelections] = useState<Record<number, DrinkSize>>({})
   const [selectedDrink, setSelectedDrink] = useState<Drink | null>(null)
   const [closingDetails, setClosingDetails] = useState(false)
@@ -57,7 +80,9 @@ function App() {
   const { data: storeSettings } = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings, refetchInterval: 60_000 })
   const isStoreOpen = useStoreOpenNow(storeSettings?.weekly_hours)
   const needsFlavorSelection = Boolean(selectedDrink?.flavors?.length && !detailFlavor)
-  const featuredDrinks = drinks.filter((drink) => drink.show_on_homepage)
+  const shuffledDrinks = useMemo(() => [...drinks].sort((a, b) => drinkShuffleHash(drinkShuffleSeed, a.id) - drinkShuffleHash(drinkShuffleSeed, b.id)), [drinkShuffleSeed, drinks])
+  const drinkPosition = useMemo(() => new Map<number, number>(shuffledDrinks.map((drink, index): [number, number] => [drink.id, index])), [shuffledDrinks])
+  const featuredDrinks = shuffledDrinks.filter((drink) => drink.show_on_homepage)
   const featuredSignature = featuredDrinks.map((drink) => drink.id).join(':')
   const bannerSlides = featuredDrinks.length ? featuredDrinks : [null]
   const [featuredIndex, setFeaturedIndex] = useState(0)
@@ -121,7 +146,7 @@ function App() {
   }
 
   const visibleDrinks = useMemo(() => {
-    const filtered = drinks.filter((drink) => {
+    const filtered = shuffledDrinks.filter((drink) => {
       const matchesCategory = activeCategory === 'All drinks'
         || (activeCategory === 'Favorites' ? favoriteIds.includes(drink.id) : drink.category === activeCategory)
       const matchesSearch = `${drink.name} ${drink.description}`.toLowerCase().includes(search.toLowerCase())
@@ -130,9 +155,9 @@ function App() {
     return [...filtered].sort((a, b) => {
       const favoriteOrder = Number(favoriteIds.includes(b.id)) - Number(favoriteIds.includes(a.id))
       if (favoriteOrder) return favoriteOrder
-      return sortByPrice ? a.price_ugx - b.price_ugx : drinks.indexOf(a) - drinks.indexOf(b)
+      return sortByPrice ? a.price_ugx - b.price_ugx : (drinkPosition.get(a.id) ?? 0) - (drinkPosition.get(b.id) ?? 0)
     })
-  }, [activeCategory, drinks, favoriteIds, search, sortByPrice])
+  }, [activeCategory, drinkPosition, favoriteIds, search, shuffledDrinks, sortByPrice])
 
   async function toggleFavorite(drinkId: number) {
     if (!supabase || !favoriteUserId || savingFavoriteId !== null) {
