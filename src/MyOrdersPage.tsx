@@ -217,7 +217,7 @@ export default function MyOrdersPage() {
                     : <section className="mt-7 grid min-h-[300px] place-items-center rounded-[24px] border border-dashed border-[#d9e3da] bg-white/60 px-6 text-center"><div><span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#e7f1e8] text-[#4b8a65]"><PackageCheck size={23} /></span><h2 className="mt-4 font-heading text-lg font-semibold text-[#314c35]">No orders yet</h2><p className="mt-1 text-sm text-[#89978e]">When you place an order, you can track it here.</p><a href="/#menu" className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#176b3a] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#12542e]">Browse drinks <ArrowRight size={14} /></a></div></section>}
       </main>
       <ConfirmDialog open={Boolean(cancelDialogOrder)} eyebrow={cancelDialogOrder ? `Order #${cancelDialogOrder.id.slice(0, 3).toUpperCase()}` : undefined} title="Cancel this order?" description="Your order will be cancelled and moved to past orders. You can’t undo this action." confirmLabel="Cancel order" cancelLabel="Keep order" onConfirm={confirmCancelOrder} onClose={() => setCancelDialogOrder(null)} />
-      <FloatingNav active="profile" />
+      <FloatingNav active="orders" />
     </div>
   </div>
 }

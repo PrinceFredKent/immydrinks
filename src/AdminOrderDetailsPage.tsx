@@ -30,9 +30,9 @@ const currency = (amount: number) => `UGX ${amount.toLocaleString('en-UG')}`
 
 async function fetchAdminAccess() {
   if (!supabase) throw new Error('Supabase is not configured.')
-  const { data, error } = await supabase.auth.getSession()
+  const { data, error } = await supabase.auth.getUser()
   if (error) throw error
-  const user = data.session?.user
+  const user = data.user
   return { signedIn: Boolean(user), isAdmin: user?.app_metadata?.role === 'admin' }
 }
 

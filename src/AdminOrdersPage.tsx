@@ -31,9 +31,9 @@ const statusLabel = (status: OrderStatus) => status.replace(/_/g, ' ')
 
 async function fetchAdminAccess(): Promise<AdminAccess> {
   if (!supabase) throw new Error('Supabase is not configured.')
-  const { data, error } = await supabase.auth.getSession()
+  const { data, error } = await supabase.auth.getUser()
   if (error) throw error
-  const user = data.session?.user
+  const user = data.user
   return {
     userId: user?.id ?? null,
     email: user?.email ?? '',

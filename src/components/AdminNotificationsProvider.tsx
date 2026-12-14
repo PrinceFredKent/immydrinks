@@ -100,7 +100,16 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
       seenNotificationIds.current.clear()
       setToasts([])
     }
-    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => applySession(session))
+    const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
+      applySession(session)
+      if (['SIGNED_IN', 'SIGNED_OUT', 'TOKEN_REFRESHED', 'USER_UPDATED'].includes(event)) {
+        queueMicrotask(() => {
+          void queryClient.invalidateQueries({ queryKey: ['admin-access'] })
+          void queryClient.invalidateQueries({ queryKey: ['catalog-admin-access'] })
+          void queryClient.invalidateQueries({ queryKey: ['orders-account'] })
+        })
+      }
+    })
     void client.auth.getSession().then(({ data, error }) => {
       if (error) throw error
       applySession(data.session)
@@ -114,7 +123,7 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
       active = false
       subscription.unsubscribe()
     }
-  }, [])
+  }, [queryClient])
 
   const unreadCountQuery = useQuery({
     queryKey: unreadCountKey(isAdmin ? adminUserId : null),
