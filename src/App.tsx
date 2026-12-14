@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query'
 import {
   ArrowDownUp,
   ArrowRight,
-  Check,
   Citrus,
   Clock3,
   CupSoda,
@@ -43,7 +42,6 @@ function App() {
   const detailsScrollRef = useRef<HTMLDivElement>(null)
   const detailsHeroRef = useRef<HTMLDivElement>(null)
   const addButtonContentRef = useRef<HTMLSpanElement>(null)
-  const [addedFromDetail, setAddedFromDetail] = useState(false)
   const [favoriteIds, setFavoriteIds] = useState<number[]>([])
   const [favoriteUserId, setFavoriteUserId] = useState<string | null>(null)
   const [favoritesReady, setFavoritesReady] = useState(() => !supabase)
@@ -176,7 +174,7 @@ function App() {
     if (!detailScrolled) return
     const contentWidth = addButtonContentRef.current?.getBoundingClientRect().width ?? 0
     if (contentWidth) setCompactButtonWidth(Math.min(Math.ceil(contentWidth + 40), window.innerWidth - 40))
-  }, [addedFromDetail, detailFlavor, detailQuantity, detailScrolled, detailSize, selectedDrink?.id])
+  }, [detailFlavor, detailQuantity, detailScrolled, detailSize, selectedDrink?.id])
 
   function openDrinkDetails(drink: Drink) {
     if (detailsScrollRef.current) detailsScrollRef.current.scrollTop = 0
@@ -187,7 +185,15 @@ function App() {
     setDetailSize(sizeSelections[drink.id] ?? 'standard')
     setDetailFlavor(flavorSelections[drink.id] ?? '')
     setDetailQuantity(1)
-    setAddedFromDetail(false)
+  }
+
+  function addDetailsToBag() {
+    if (!selectedDrink) return
+    for (let index = 0; index < detailQuantity; index += 1) {
+      addToCart(selectedDrink.id, selectedDrink.has_sizes ? detailSize : null, detailFlavor || null)
+    }
+    window.history.pushState({}, '', '/cart')
+    window.dispatchEvent(new PopStateEvent('popstate'))
   }
 
   function closeDrinkDetails() {
@@ -427,8 +433,8 @@ function App() {
               </div>
             </div>
             <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-5 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
-              <button type="button" disabled={Boolean(selectedDrink.flavors?.length && !detailFlavor)} aria-label={addedFromDetail ? 'Added to bag' : `Add ${detailQuantity} ${selectedDrink.name} to bag for ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}`} onClick={() => { for (let index = 0; index < detailQuantity; index += 1) addToCart(selectedDrink.id, selectedDrink.has_sizes ? detailSize : null, detailFlavor || null); setAddedFromDetail(true) }} style={detailScrolled && compactButtonWidth ? { width: `${compactButtonWidth}px` } : undefined} className={`pointer-events-auto flex h-12 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full bg-[#176b3a] px-5 text-sm font-semibold text-white shadow-[0_10px_28px_rgba(20,70,42,.32)] transition-[width,padding,transform] duration-300 ease-out hover:bg-[#12542e] disabled:cursor-not-allowed disabled:bg-[#a8b9aa] ${detailScrolled && compactButtonWidth ? '' : 'w-full'}`}>
-                <span ref={addButtonContentRef} className="inline-flex w-max items-center gap-2">{addedFromDetail ? <><Check size={17} />Added to bag</> : <><ShoppingBag size={17} />Add {detailQuantity} · {formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}</>}</span>
+              <button type="button" disabled={Boolean(selectedDrink.flavors?.length && !detailFlavor)} aria-label={`Add ${detailQuantity} ${selectedDrink.name} to bag for ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}`} onClick={addDetailsToBag} style={detailScrolled && compactButtonWidth ? { width: `${compactButtonWidth}px` } : undefined} className={`pointer-events-auto flex h-12 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full bg-[#176b3a] px-5 text-sm font-semibold text-white shadow-[0_10px_28px_rgba(20,70,42,.32)] transition-[width,padding,transform] duration-300 ease-out hover:bg-[#12542e] disabled:cursor-not-allowed disabled:bg-[#a8b9aa] ${detailScrolled && compactButtonWidth ? '' : 'w-full'}`}>
+                <span ref={addButtonContentRef} className="inline-flex w-max items-center gap-2"><ShoppingBag size={17} />Add {detailQuantity} · {formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}</span>
               </button>
             </div>
           </section>

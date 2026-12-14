@@ -1,14 +1,16 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { fetchDrinks, getDrinkImagePath, getDrinkPrice, type DrinkSize } from '@/lib/drinks'
-import { useCartStore } from '@/lib/cart'
+import { useCartStore, type CartLine } from '@/lib/cart'
 import FloatingNav from '@/components/FloatingNav'
 import DrinkImage from '@/components/DrinkImage'
+import ConfirmDialog from '@/components/ConfirmDialog'
 
 const currency = (amount: number) => `UGX ${amount.toLocaleString('en-UG')}`
 
 export default function CartPage() {
+  const [pendingRemoval, setPendingRemoval] = useState<{ kind: 'item'; line: CartLine; name: string } | { kind: 'clear' } | null>(null)
   const lines = useCartStore((state) => state.lines)
   const setQuantity = useCartStore((state) => state.setQuantity)
   const remove = useCartStore((state) => state.remove)
@@ -21,6 +23,13 @@ export default function CartPage() {
   })).map((item) => ({ ...item, size: item.drink?.has_sizes ? (item.line.size ?? 'standard') as DrinkSize : null, price: item.drink ? getDrinkPrice(item.drink, item.drink.has_sizes ? (item.line.size ?? 'standard') as DrinkSize : null) : 0 })), [drinks, lines])
   const subtotal = items.reduce((sum, item) => sum + item.price * item.line.quantity, 0)
   const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0)
+
+  function confirmRemoval() {
+    if (!pendingRemoval) return
+    if (pendingRemoval.kind === 'clear') clear()
+    else remove(pendingRemoval.line.drinkId, pendingRemoval.line.size, pendingRemoval.line.flavor)
+    setPendingRemoval(null)
+  }
 
   return (
     <div className="min-h-screen bg-[#fffbf4] text-[#26352a]">
@@ -36,7 +45,7 @@ export default function CartPage() {
             <div className="flex items-center gap-3 pb-1">
               <p className="text-sm text-[#829188]">{itemCount} {itemCount === 1 ? 'item' : 'items'}</p>
               {itemCount > 0 && (
-                <button type="button" onClick={clear} className="text-xs font-medium text-[#9b5140] hover:underline">Clear bag</button>
+                <button type="button" onClick={() => setPendingRemoval({ kind: 'clear' })} className="text-xs font-medium text-[#9b5140] hover:underline">Clear bag</button>
               )}
             </div>
           </div>
@@ -51,9 +60,9 @@ export default function CartPage() {
                   <div className="grid size-[76px] shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#e7f1e8] text-[#5e9270] sm:size-24">{getDrinkImagePath(drink, line.flavor) ? <DrinkImage path={getDrinkImagePath(drink, line.flavor)!} alt={line.flavor ? `${drink.name}, ${line.flavor} flavor` : drink.name} className="h-full w-full object-cover" /> : <ShoppingBag size={20} />}</div>
                   <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div className="min-w-0"><p className="truncate font-heading text-sm font-semibold text-[#314c35] sm:text-base">{drink.name}</p><p className="mt-1 truncate text-[11px] text-[#89978e]">{[line.flavor, size ? (size === 'standard' ? 'Standard' : 'Large') : null].filter(Boolean).join(' · ') || drink.category}</p><p className="mt-2 text-xs font-semibold text-[#506c59]">{currency(price)} each</p></div>
-                    <div className="flex items-center justify-between gap-4 sm:justify-end"><div className="inline-flex items-center rounded-full border border-[#e6ebe4] p-1"><button onClick={() => setQuantity(line.drinkId, line.quantity - 1, size, line.flavor)} className="grid size-7 place-items-center rounded-full text-[#657d6d] hover:bg-[#edf3ee]" aria-label={`Remove one ${line.flavor ? `${line.flavor} ` : ''}${drink.name}`}><Minus size={13} /></button><span className="min-w-7 text-center text-xs font-semibold text-[#314c35]">{line.quantity}</span><button onClick={() => setQuantity(line.drinkId, line.quantity + 1, size, line.flavor)} className="grid size-7 place-items-center rounded-full text-[#176b3a] hover:bg-[#edf3ee]" aria-label={`Add one ${line.flavor ? `${line.flavor} ` : ''}${drink.name}`}><Plus size={13} /></button></div><p className="min-w-20 text-right text-xs font-semibold text-[#314c35]">{currency(price * line.quantity)}</p><button onClick={() => remove(line.drinkId, size, line.flavor)} className="grid size-8 place-items-center rounded-full text-[#a18a83] hover:bg-[#fff0ec] hover:text-[#a44f3b]" aria-label={`Remove ${drink.name} from bag`}><Trash2 size={15} /></button></div>
+                    <div className="flex items-center justify-between gap-4 sm:justify-end"><div className="inline-flex items-center rounded-full border border-[#e6ebe4] p-1"><button onClick={() => line.quantity === 1 ? setPendingRemoval({ kind: 'item', line, name: drink.name }) : setQuantity(line.drinkId, line.quantity - 1, size, line.flavor)} className="grid size-7 place-items-center rounded-full text-[#657d6d] hover:bg-[#edf3ee]" aria-label={`Remove one ${line.flavor ? `${line.flavor} ` : ''}${drink.name}`}><Minus size={13} /></button><span className="min-w-7 text-center text-xs font-semibold text-[#314c35]">{line.quantity}</span><button onClick={() => setQuantity(line.drinkId, line.quantity + 1, size, line.flavor)} className="grid size-7 place-items-center rounded-full text-[#176b3a] hover:bg-[#edf3ee]" aria-label={`Add one ${line.flavor ? `${line.flavor} ` : ''}${drink.name}`}><Plus size={13} /></button></div><p className="min-w-20 text-right text-xs font-semibold text-[#314c35]">{currency(price * line.quantity)}</p><button onClick={() => setPendingRemoval({ kind: 'item', line, name: drink.name })} className="grid size-8 place-items-center rounded-full text-[#a18a83] hover:bg-[#fff0ec] hover:text-[#a44f3b]" aria-label={`Remove ${drink.name} from bag`}><Trash2 size={15} /></button></div>
                   </div>
-                </article> : <article key={line.drinkId} className="flex items-center justify-between p-4 text-xs text-[#9b5140]"><span>This drink is no longer on the menu.</span><button onClick={() => remove(line.drinkId)} className="underline">Remove</button></article>)}
+                </article> : <article key={`${line.drinkId}-${line.size ?? 'single'}-${line.flavor ?? ''}`} className="flex items-center justify-between p-4 text-xs text-[#9b5140]"><span>This drink is no longer on the menu.</span><button onClick={() => setPendingRemoval({ kind: 'item', line, name: 'this unavailable drink' })} className="underline">Remove</button></article>)}
               </section>
 
               <aside className="h-fit rounded-[26px] border border-[#e9ece5] bg-white p-5 sm:p-6">
@@ -69,6 +78,18 @@ export default function CartPage() {
 
         <FloatingNav active="bag" />
       </div>
+      <ConfirmDialog
+        open={Boolean(pendingRemoval)}
+        eyebrow="Your bag"
+        title={pendingRemoval?.kind === 'clear' ? 'Clear your bag?' : 'Remove this item?'}
+        description={pendingRemoval?.kind === 'clear'
+          ? 'All drinks will be removed from your bag.'
+          : pendingRemoval?.kind === 'item' ? `${pendingRemoval.name} will be removed from your bag.` : ''}
+        confirmLabel={pendingRemoval?.kind === 'clear' ? 'Clear bag' : 'Remove item'}
+        cancelLabel="Keep it"
+        onConfirm={confirmRemoval}
+        onClose={() => setPendingRemoval(null)}
+      />
     </div>
   )
 }
