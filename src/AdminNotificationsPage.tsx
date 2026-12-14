@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Bell, BellRing, CheckCheck, ChevronDown, Clock3, ShoppingBag, Volume2, VolumeX } from 'lucide-react'
+import { ArrowRight, Bell, BellRing, CheckCheck, ChevronDown, Clock3, Phone, ShoppingBag, Volume2, VolumeX } from 'lucide-react'
 import AdminNavLinks from '@/components/AdminNavLinks'
 import FloatingNav from '@/components/FloatingNav'
 import { useAdminNotifications } from '@/components/AdminNotificationsProvider'
@@ -8,11 +8,13 @@ import { supabase } from '@/lib/supabase'
 
 type OrderSnapshot = {
   id: string
+  customer_name: string
   status: string
   subtotal_ugx: number
+  delivery_phone: string
   delivery_neighborhood: string
   building_name: string
-  order_items: { id: number; drink_name: string; quantity: number }[]
+  order_items: { id: number; drink_name: string; quantity: number; flavor: string | null; size: 'standard' | 'large' | null }[]
 }
 type AdminNotificationRow = {
   id: string
@@ -39,7 +41,7 @@ const dayLabel = (key: string, todayKey: string, yesterdayKey: string) => {
 async function fetchNotifications(adminUserId: string): Promise<AdminNotificationRow[]> {
   if (!supabase) throw new Error('Supabase is not configured.')
   const { data, error } = await supabase.from('admin_notifications')
-    .select('id, order_id, event_type, created_at, read_at, orders(id, status, subtotal_ugx, delivery_neighborhood, building_name, order_items(id, drink_name, quantity))')
+    .select('id, order_id, event_type, created_at, read_at, orders(id, customer_name, status, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, order_items(id, drink_name, quantity, flavor, size))')
     .eq('admin_user_id', adminUserId)
     .order('created_at', { ascending: false })
     .limit(100)
@@ -147,9 +149,11 @@ export default function AdminNotificationsPage() {
                   return <article key={notification.id} data-unread={!notification.read_at} className={`admin-notification-row flex flex-col gap-3 px-4 py-5 transition sm:flex-row sm:items-start sm:justify-between sm:px-5 ${notification.read_at ? 'bg-white' : 'bg-[#f7fbf6]'}`}>
                     <div className="flex min-w-0 gap-3">
                       <span className={`mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl ${notification.read_at ? 'bg-[#f2f6ef] text-[#7e9785]' : 'bg-[#e7f1e8] text-[#176b3a]'}`}><ShoppingBag size={16} /></span>
-                      <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-semibold text-[#314c35]">New order #{notification.order_id.slice(0, 8).toUpperCase()}</h3>{!notification.read_at && <span className="rounded-full bg-[#e2f0e3] px-2 py-0.5 text-[9px] font-semibold text-[#28734b]">Unread</span>}</div>
+                      <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-heading text-base font-bold text-[#214b31]">{order?.order_items?.length ? order.order_items.map((item) => `${item.quantity} × ${item.drink_name}`).join(' · ') : 'New order'}</h3>{!notification.read_at && <span className="rounded-full bg-[#e2f0e3] px-2 py-0.5 text-[9px] font-semibold text-[#28734b]">Unread</span>}</div>
+                        {order && <p className="mt-1 text-sm font-semibold text-[#526b5b]">Customer: {order.customer_name}</p>}
+                        {order?.order_items?.length ? <p className="mt-1 text-xs font-medium text-[#71857a]">{order.order_items.map((item) => [item.flavor, item.size && (item.size === 'standard' ? 'Standard' : 'Large')].filter(Boolean).join(' · ')).filter(Boolean).join(' / ')}</p> : null}
                         <p className="mt-1 text-xs text-[#71857a]">{order ? `${order.delivery_neighborhood} · ${order.building_name} · ${currency(order.subtotal_ugx)}` : 'Order details are unavailable.'}</p>
-                        {order?.order_items?.length ? <p className="mt-1 truncate text-[11px] text-[#89978e]">{order.order_items.map((item) => `${item.quantity} × ${item.drink_name}`).join(' · ')}</p> : null}
+                        {order?.delivery_phone && <a href={`tel:${order.delivery_phone.replace(/[^+\d]/g, '')}`} className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#cfe2d1] bg-[#eaf4eb] px-3 py-2 text-xs font-semibold text-[#176b3a]"><Phone size={15} />Call {order.customer_name}: {order.delivery_phone}</a>}
                         <p className="mt-2 inline-flex items-center gap-1.5 text-[10px] text-[#9aa69e]"><Clock3 size={12} />{new Date(notification.created_at).toLocaleString('en-UG', { dateStyle: 'medium', timeStyle: 'short' })}</p>
                       </div>
                     </div>
