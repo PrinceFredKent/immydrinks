@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Check, Clock3, MapPin, ShoppingBag } from 'lucide-react'
 import { fetchStoreSettings } from '@/lib/storeSettings'
 import { supabase } from '@/lib/supabase'
@@ -34,6 +35,8 @@ async function fetchOrder(orderId: string): Promise<OrderDetails> {
 
 export default function OrderConfirmationPage() {
   const orderId = new URLSearchParams(window.location.search).get('order_id') ?? ''
+  const queryClient = useQueryClient()
+  const [orderLive, setOrderLive] = useState(false)
   const orderQuery = useQuery({
     queryKey: ['order-confirmation', orderId],
     queryFn: () => fetchOrder(orderId),
@@ -42,6 +45,31 @@ export default function OrderConfirmationPage() {
   })
   const settingsQuery = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings })
   const order = orderQuery.data
+
+  useEffect(() => {
+    if (!supabase || !/^[0-9a-f-]{36}$/i.test(orderId)) return
+    let active = true
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) throw error
+      if (!active || !data.session?.user) return
+      channel = supabase!.channel(`order-confirmation:${orderId}`)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${orderId}` }, () => {
+          void queryClient.invalidateQueries({ queryKey: ['order-confirmation', orderId] })
+        })
+        .subscribe((status) => {
+          if (!active) return
+          setOrderLive(status === 'SUBSCRIBED')
+          if (status === 'SUBSCRIBED') void queryClient.invalidateQueries({ queryKey: ['order-confirmation', orderId] })
+        })
+    }).catch(() => {
+      if (active) setOrderLive(false)
+    })
+    return () => {
+      active = false
+      if (channel) void supabase?.removeChannel(channel)
+    }
+  }, [orderId, queryClient])
 
   return <div className="min-h-screen bg-[#fffbf4] px-5 pb-32 text-[#26352a] sm:px-8">
     <div className="mx-auto max-w-[760px]">
@@ -57,7 +85,7 @@ export default function OrderConfirmationPage() {
               <p className="mt-5 text-xs font-medium uppercase tracking-[.16em] text-[#73947d]">Order received</p>
               <h1 className="mt-1 font-heading text-3xl font-semibold tracking-[-.04em] text-[#214b31] sm:text-4xl">Thanks for your order</h1>
               <p className="mt-2 max-w-lg text-sm leading-6 text-[#71857a]">We’ve saved your order. We’ll coordinate your payment with you.</p>
-              <div className="mt-5 flex flex-wrap items-center gap-2"><span className="rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-medium text-[#50715a]">Order #{order.id.slice(0, 3).toUpperCase()}</span><span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-semibold text-[#50715a]"><Clock3 size={13} />10–15 min</span><span className="rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-medium capitalize text-[#50715a]">{order.status.replace(/_/g, ' ')}</span></div>
+              <div className="mt-5 flex flex-wrap items-center gap-2"><span className="rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-medium text-[#50715a]">Order #{order.id.slice(0, 3).toUpperCase()}</span><span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-semibold text-[#50715a]"><Clock3 size={13} />10–15 min</span><span className="rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-medium capitalize text-[#50715a]">{order.status.replace(/_/g, ' ')}</span><span role="status" className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10px] font-medium ${orderLive ? 'bg-[#dceee0] text-[#36714e]' : 'bg-white/70 text-[#71857a]'}`}><span className={`size-1.5 rounded-full ${orderLive ? 'bg-[#438666]' : 'bg-[#a2ada6]'}`} />{orderLive ? 'Live updates' : 'Reconnecting'}</span></div>
               <div className="mt-4 flex flex-wrap items-center gap-2"><a href="/orders" className="inline-flex h-9 items-center gap-2 rounded-full bg-[#176b3a] px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-[#12542e]"><Clock3 size={14} />Track order <ArrowRight size={13} /></a><a href="/" className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#cdddcf] bg-white/70 px-4 text-xs font-semibold text-[#42634f] transition hover:bg-white">Order more <ArrowRight size={13} /></a></div>
             </section>
 

@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Check,
   CirclePlus,
-  ClipboardList,
   Image as ImageIcon,
   LoaderCircle,
   Pencil,
@@ -26,6 +25,7 @@ import {
 } from '@/lib/drinks'
 import { supabase } from '@/lib/supabase'
 import FloatingNav from '@/components/FloatingNav'
+import AdminNavLinks from '@/components/AdminNavLinks'
 import DrinkImage from '@/components/DrinkImage'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import ResponsiveSelect from '@/components/ResponsiveSelect'
@@ -211,7 +211,7 @@ function AdminCatalogPageContent() {
             <h1 className="mt-2 font-heading text-3xl font-semibold tracking-[-.04em] text-[#214b31] sm:text-4xl">Manage your drinks</h1>
             <p className="mt-2 text-sm text-[#7e8e84]">Add, update, and choose what appears on your storefront.</p>
           </div>
-          <div className="flex flex-wrap gap-2"><a href="/admin/orders" className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[#e4e9e2] bg-white px-5 text-sm font-medium text-[#587064] transition hover:bg-[#f1f6f1]"><ClipboardList size={16} />Orders</a><a href="/admin/settings" onClick={(event) => { event.preventDefault(); window.location.assign('/admin/settings') }} className="inline-flex h-11 items-center justify-center rounded-full border border-[#e4e9e2] bg-white px-5 text-sm font-medium text-[#587064] transition hover:bg-[#f1f6f1]">Settings</a><button onClick={startNewDrink} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-5 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.14)] transition hover:bg-[#12542e]"><CirclePlus size={17} />Add a drink</button></div>
+          <div className="flex flex-wrap gap-2"><AdminNavLinks active="drinks" /><button onClick={startNewDrink} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-5 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.14)] transition hover:bg-[#12542e]"><CirclePlus size={17} />Add a drink</button></div>
         </div>
 
         <div className="mt-7 grid gap-3 sm:grid-cols-3">

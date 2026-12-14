@@ -26,6 +26,8 @@ In Supabase Auth URL configuration, set the deployed Pages URL as the Site URL a
 
 Run SQL migrations in `supabase/` against the project before using the deployed app. Never add Supabase service-role keys to Pages environment variables; only the publishable key belongs in this browser app.
 
+Apply `supabase/realtime-admin-notifications.sql` after `supabase/orders.sql` and `supabase/admin-orders.sql` to create secure per-admin notifications and publish orders for realtime updates. It does not backfill orders that already exist.
+
 ## Checks
 
 - `npm run lint`

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, ClipboardList, Clock3, MapPin, PackageCheck, Search, ShoppingBag } from 'lucide-react'
 import FloatingNav from '@/components/FloatingNav'
 import ResponsiveSelect from '@/components/ResponsiveSelect'
+import AdminNavLinks from '@/components/AdminNavLinks'
 import { supabase } from '@/lib/supabase'
 
 type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'out_for_delivery' | 'completed' | 'cancelled'
@@ -80,8 +81,9 @@ export default function AdminOrdersPage() {
 
   return <div className="min-h-screen bg-[#fffbf4] px-5 pb-32 text-[#263d32] sm:px-8">
     <div className="mx-auto max-w-[1180px]">
-      <header className="flex items-center gap-4 py-5 sm:py-7">
+      <header className="flex flex-wrap items-center justify-between gap-4 py-5 sm:py-7">
         <a href="/" className="flex items-center gap-2.5 text-[#2c4934]" aria-label="Immy Drinks home"><img src="/immy-drinks-logo.png" alt="" className="size-11 object-contain" /><span className="font-heading text-lg font-semibold tracking-tight">Immy Drinks</span><span className="rounded-full bg-[#eef4ee] px-2.5 py-1 text-[10px] font-medium text-[#4a7459]">ADMIN</span></a>
+        <AdminNavLinks active="orders" />
       </header>
 
       <main className="pt-5 sm:pt-8">

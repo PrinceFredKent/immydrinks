@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Clock3, MapPin, PackageCheck, Phone, ShoppingBag } from 'lucide-react'
+import { Check, Clock3, MapPin, PackageCheck, Phone, ShoppingBag } from 'lucide-react'
 import FloatingNav from '@/components/FloatingNav'
+import AdminNavLinks from '@/components/AdminNavLinks'
 import ResponsiveSelect from '@/components/ResponsiveSelect'
 import { supabase } from '@/lib/supabase'
 
@@ -70,7 +71,7 @@ export default function AdminOrderDetailsPage() {
     <div className="mx-auto max-w-[1180px]">
       <header className="flex flex-wrap items-center justify-between gap-4 py-5 sm:py-7">
         <a href="/" className="flex items-center gap-2.5 text-[#2c4934]" aria-label="Immy Drinks home"><img src="/immy-drinks-logo.png" alt="" className="size-11 object-contain" /><span className="font-heading text-lg font-semibold tracking-tight">Immy Drinks</span><span className="rounded-full bg-[#eef4ee] px-2.5 py-1 text-[10px] font-medium text-[#4a7459]">ADMIN</span></a>
-        <a href="/admin/orders" className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e4e9e2] bg-white px-4 text-xs font-medium text-[#587064] transition hover:bg-[#f1f6f1]"><ArrowLeft size={14} />All orders</a>
+        <AdminNavLinks active="orders" />
       </header>
 
       <main className="mx-auto max-w-[980px] pt-5 sm:pt-8">

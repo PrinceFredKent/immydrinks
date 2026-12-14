@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Check, Clock3, LoaderCircle, MapPin, PackageCheck, RefreshCw, RotateCcw, ShoppingBag, XCircle } from 'lucide-react'
 import FloatingNav from '@/components/FloatingNav'
 import ConfirmDialog from '@/components/ConfirmDialog'
@@ -95,15 +95,35 @@ export default function MyOrdersPage() {
     queryKey: ['my-orders', account?.id],
     queryFn: () => fetchOrders(account!.id),
     enabled: Boolean(account),
-    refetchInterval: 30_000,
   })
   const [refreshing, setRefreshing] = useState(false)
   const [filter, setFilter] = useState<OrderFilter>('all')
   const [cancelDialogOrder, setCancelDialogOrder] = useState<CustomerOrder | null>(null)
   const [reorderedOrderId, setReorderedOrderId] = useState<string | null>(null)
   const [reorderNotice, setReorderNotice] = useState('')
+  const [ordersLive, setOrdersLive] = useState(false)
   const addToCart = useCartStore((state) => state.add)
   const drinksQuery = useQuery({ queryKey: ['drinks'], queryFn: () => fetchDrinks(), staleTime: 60_000 })
+
+  useEffect(() => {
+    if (!supabase || !account?.id) return
+    let active = true
+    const channel = supabase.channel(`customer-orders:${account.id}`)
+      .on('postgres_changes', {
+        event: '*', schema: 'public', table: 'orders', filter: `user_id=eq.${account.id}`,
+      }, () => {
+        void queryClient.invalidateQueries({ queryKey: ['my-orders', account.id] })
+      })
+      .subscribe((status) => {
+        if (!active) return
+        setOrdersLive(status === 'SUBSCRIBED')
+        if (status === 'SUBSCRIBED') void queryClient.invalidateQueries({ queryKey: ['my-orders', account.id] })
+      })
+    return () => {
+      active = false
+      void supabase?.removeChannel(channel)
+    }
+  }, [account?.id, queryClient])
   const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data])
   const activeCount = orders.filter((order) => !['completed', 'cancelled'].includes(order.status)).length
   const completedCount = orders.filter((order) => order.status === 'completed').length
@@ -172,7 +192,7 @@ export default function MyOrdersPage() {
       <header className="flex items-center py-5 sm:py-7"><a href="/" className="flex items-center gap-2.5 text-[#2c4934]" aria-label="Immy Drinks home"><img src="/immy-drinks-logo.png" alt="" className="size-11 object-contain" /><span className="font-heading text-lg font-semibold tracking-tight">Immy Drinks</span></a></header>
       <main className="pt-4 sm:pt-8">
         <p className="text-xs font-medium uppercase tracking-[.16em] text-[#83a18d]">Order history</p>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-3"><div><h1 className="font-heading text-3xl font-semibold tracking-[-.045em] text-[#214b31] sm:text-4xl">My orders</h1><p className="mt-2 text-sm text-[#7e8e84]">Follow each order from preparation through delivery.</p></div>{account && <button type="button" onClick={() => void refreshOrders()} disabled={refreshing || ordersQuery.isFetching} className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e4e9e2] bg-white px-4 text-xs font-medium text-[#587064] transition hover:bg-[#f1f6f1] disabled:opacity-50"><RefreshCw size={14} className={refreshing || ordersQuery.isFetching ? 'animate-spin' : ''} />Refresh</button>}</div>
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-3"><div><h1 className="font-heading text-3xl font-semibold tracking-[-.045em] text-[#214b31] sm:text-4xl">My orders</h1><p className="mt-2 text-sm text-[#7e8e84]">Follow each order from preparation through delivery.</p></div><div className="flex items-center gap-2">{account && <span role="status" className={`inline-flex h-9 items-center gap-2 rounded-full px-3 text-[10px] font-medium ${ordersLive ? 'bg-[#eaf3e9] text-[#4b7b58]' : 'bg-[#f3f5ee] text-[#7e8e84]'}`}><span className={`size-1.5 rounded-full ${ordersLive ? 'bg-[#438666]' : 'bg-[#a2ada6]'}`} />{ordersLive ? 'Live' : 'Reconnecting'}</span>}{account && <button type="button" onClick={() => void refreshOrders()} disabled={refreshing || ordersQuery.isFetching} className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e4e9e2] bg-white px-4 text-xs font-medium text-[#587064] transition hover:bg-[#f1f6f1] disabled:opacity-50"><RefreshCw size={14} className={refreshing || ordersQuery.isFetching ? 'animate-spin' : ''} />Refresh</button>}</div></div>
 
         {accountQuery.isLoading ? <div className="mt-7 rounded-[24px] border border-[#e9ece5] bg-white p-10 text-center text-sm text-[#899990]">Checking your account…</div>
           : accountQuery.isError ? <div role="alert" className="mt-7 rounded-[24px] border border-[#e9ece5] bg-white p-6 text-sm text-[#9b5140]">{accountQuery.error.message}</div>

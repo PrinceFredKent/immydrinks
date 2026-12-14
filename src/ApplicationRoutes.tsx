@@ -11,6 +11,7 @@ const SignUpPage = lazy(() => import('./SignUpPage.tsx'))
 const OrderConfirmationPage = lazy(() => import('./OrderConfirmationPage.tsx'))
 const AdminOrdersPage = lazy(() => import('./AdminOrdersPage.tsx'))
 const AdminOrderDetailsPage = lazy(() => import('./AdminOrderDetailsPage.tsx'))
+const AdminNotificationsPage = lazy(() => import('./AdminNotificationsPage.tsx'))
 const ProfilePage = lazy(() => import('./ProfilePage.tsx'))
 const MyOrdersPage = lazy(() => import('./MyOrdersPage.tsx'))
 
@@ -89,6 +90,7 @@ export default function ApplicationRoutes() {
   const page = isAuthPage ? <SignUpPage />
     : currentPath.startsWith('/admin/orders/') ? <AdminOrderDetailsPage />
       : currentPath === '/admin/orders' ? <AdminOrdersPage />
+      : currentPath === '/admin/notifications' ? <AdminNotificationsPage />
       : currentPath === '/admin/settings' ? <AdminSettingsPage />
       : currentPath === '/admin' ? <AdminPage />
         : currentPath === '/orders' ? <MyOrdersPage />

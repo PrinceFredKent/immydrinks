@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, Clock3, LoaderCircle, MapPin, Save, ShieldCheck, Smartphone } from 'lucide-react'
+import { Check, Clock3, LoaderCircle, MapPin, Save, ShieldCheck, Smartphone } from 'lucide-react'
 import FloatingNav from '@/components/FloatingNav'
+import AdminNavLinks from '@/components/AdminNavLinks'
 import {
   fetchStoreSettings,
   isStoreOpenNow,
@@ -141,7 +142,7 @@ export default function AdminSettingsPage() {
     <div className="mx-auto max-w-[1180px]">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e8ebe4] py-5 sm:py-7">
         <a href="/" className="flex items-center gap-3 text-sm font-semibold tracking-tight text-[#2c4934]"><img src="/immy-drinks-logo.png" alt="" className="size-11 shrink-0 object-contain" /><span>Immy Drinks</span><span className="ml-1 rounded-full bg-[#eef4ee] px-2.5 py-1 text-[10px] font-medium text-[#4a7459]">ADMIN</span></a>
-        <nav aria-label="Admin pages" className="flex flex-wrap gap-2"><a href="/admin" className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e4e9e2] bg-white px-4 text-xs font-medium text-[#587064] transition hover:bg-[#f1f6f1]"><ArrowLeft size={14} />Drinks</a><a href="/admin/orders" className="inline-flex h-10 items-center rounded-full border border-[#e4e9e2] bg-white px-4 text-xs font-medium text-[#587064] transition hover:bg-[#f1f6f1]">Orders</a></nav>
+        <AdminNavLinks active="settings" />
       </header>
 
       <main className="mx-auto max-w-[980px] pb-6 pt-8 sm:pt-12">
