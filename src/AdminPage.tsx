@@ -214,10 +214,10 @@ function AdminCatalogPageContent() {
           <div className="flex flex-wrap gap-2"><AdminNavLinks active="drinks" /><button onClick={startNewDrink} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-5 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.14)] transition hover:bg-[#12542e]"><CirclePlus size={17} />Add a drink</button></div>
         </div>
 
-        <div className="mt-7 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl border border-[#e9ece5] bg-white p-4"><p className="text-xs text-[#87958c]">Total drinks</p><p className="mt-1 text-2xl font-semibold text-[#2c4934]">{drinks.length}</p></div>
-          <div className="rounded-2xl border border-[#e9ece5] bg-white p-4"><p className="text-xs text-[#87958c]">Available on storefront</p><p className="mt-1 text-2xl font-semibold text-[#2c4934]">{drinks.filter((drink) => drink.is_available).length}</p></div>
-          <div className="rounded-2xl border border-[#e9ece5] bg-white p-4"><p className="text-xs text-[#87958c]">Categories</p><p className="mt-1 text-2xl font-semibold text-[#2c4934]">{drinkCategories.length}</p></div>
+        <div className="mt-7 grid grid-cols-3 gap-2 sm:gap-3">
+          <div className="min-w-0 rounded-2xl border border-[#e9ece5] bg-white p-2.5 sm:p-4"><p className="text-[10px] leading-4 text-[#87958c] sm:text-xs">Total drinks</p><p className="mt-1 text-xl font-semibold text-[#2c4934] sm:text-2xl">{drinks.length}</p></div>
+          <div className="min-w-0 rounded-2xl border border-[#e9ece5] bg-white p-2.5 sm:p-4"><p className="text-[10px] leading-4 text-[#87958c] sm:text-xs">Available on storefront</p><p className="mt-1 text-xl font-semibold text-[#2c4934] sm:text-2xl">{drinks.filter((drink) => drink.is_available).length}</p></div>
+          <div className="min-w-0 rounded-2xl border border-[#e9ece5] bg-white p-2.5 sm:p-4"><p className="text-[10px] leading-4 text-[#87958c] sm:text-xs">Categories</p><p className="mt-1 text-xl font-semibold text-[#2c4934] sm:text-2xl">{drinkCategories.length}</p></div>
         </div>
 
         {formOpen && <section className="mt-6 min-w-0 rounded-[26px] border border-[#dce8dd] bg-white p-5 shadow-[0_12px_36px_rgba(41,75,60,.07)] sm:p-7">
