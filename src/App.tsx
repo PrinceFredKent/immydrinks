@@ -35,24 +35,12 @@ function drinkShuffleHash(seed: string, drinkId: number) {
   return hash >>> 0
 }
 
-function getVisitShuffleSeed() {
-  const key = 'immy-drinks-menu-order-seed'
-  try {
-    const existingSeed = window.sessionStorage.getItem(key)
-    if (existingSeed) return existingSeed
-    const nextSeed = Math.random().toString(36).slice(2)
-    window.sessionStorage.setItem(key, nextSeed)
-    return nextSeed
-  } catch {
-    return Math.random().toString(36).slice(2)
-  }
-}
+const drinkShuffleSeed = Math.random().toString(36).slice(2)
 
 function App() {
   const [activeCategory, setActiveCategory] = useState('All drinks')
   const [search, setSearch] = useState('')
   const [sortByPrice, setSortByPrice] = useState(false)
-  const [drinkShuffleSeed] = useState(getVisitShuffleSeed)
   const [sizeSelections, setSizeSelections] = useState<Record<number, DrinkSize>>({})
   const [selectedDrink, setSelectedDrink] = useState<Drink | null>(null)
   const [closingDetails, setClosingDetails] = useState(false)
@@ -341,7 +329,7 @@ function App() {
                 const count = cartLines.filter((line) => line.drinkId === drink.id).reduce((sum, line) => sum + line.quantity, 0)
                 const selectedCount = cartLines.find((line) => line.drinkId === drink.id && (line.size ?? (drink.has_sizes ? 'standard' : null)) === (drink.has_sizes ? selectedSize : null) && (line.flavor ?? '') === selectedFlavor)?.quantity ?? 0
                 return <article key={drink.id} className="group overflow-hidden rounded-[22px] border border-[#eeeee8] bg-white p-2.5 shadow-[0_4px_18px_rgba(45,71,55,.035)] transition hover:-translate-y-1 hover:shadow-[0_12px_30px_rgba(45,71,55,.09)] sm:rounded-[26px] sm:p-3">
-                  <div className={`relative aspect-[1.22] overflow-hidden rounded-[17px] ${drink.color}`}>
+                  <div className={`relative aspect-square overflow-hidden rounded-[17px] ${drink.color}`}>
                     {imagePath && <DrinkImage path={imagePath} alt={selectedFlavor ? `${drink.name}, ${selectedFlavor} flavor` : drink.name} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />}
                     <button type="button" onClick={() => openDrinkDetails(drink)} className="absolute inset-0 z-0" aria-label={`View ${drink.name} details`} />
                     {drink.tag && <span className="pointer-events-none absolute left-2.5 top-2.5 z-[1] rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-semibold text-[#397956] shadow-sm backdrop-blur">{drink.tag}</span>}
@@ -388,7 +376,7 @@ function App() {
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4" aria-label="Loading menu">
                 {Array.from({ length: 8 }).map((_, index) => (
                   <div key={index} className="animate-pulse overflow-hidden rounded-[22px] border border-[#eeeee8] bg-white p-2.5 sm:rounded-[26px] sm:p-3">
-                    <div className="aspect-[1.22] rounded-[17px] bg-[#eef3e8]" />
+                    <div className="aspect-square rounded-[17px] bg-[#eef3e8]" />
                     <div className="space-y-2 px-1 pb-1 pt-3">
                       <div className="h-4 w-3/4 rounded-full bg-[#eef3e8]" />
                       <div className="h-3 w-1/2 rounded-full bg-[#f4f8f1]" />
