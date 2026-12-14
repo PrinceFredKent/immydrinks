@@ -1,21 +1,28 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
+import { ArrowLeft, ClipboardList, Minus, Phone, Plus, ShoppingBag, Trash2, X } from 'lucide-react'
 import { fetchDrinks, getDrinkImagePath, getDrinkPrice, type DrinkSize } from '@/lib/drinks'
 import { useCartStore, type CartLine } from '@/lib/cart'
 import FloatingNav from '@/components/FloatingNav'
 import DrinkImage from '@/components/DrinkImage'
 import ConfirmDialog from '@/components/ConfirmDialog'
+import { fetchStoreSettings } from '@/lib/storeSettings'
 
 const currency = (amount: number) => `UGX ${amount.toLocaleString('en-UG')}`
 
 export default function CartPage() {
   const [pendingRemoval, setPendingRemoval] = useState<{ kind: 'item'; line: CartLine; name: string } | { kind: 'clear' } | null>(null)
+  const [contactSheetOpen, setContactSheetOpen] = useState(false)
   const lines = useCartStore((state) => state.lines)
   const setQuantity = useCartStore((state) => state.setQuantity)
   const remove = useCartStore((state) => state.remove)
   const clear = useCartStore((state) => state.clear)
   const { data: drinks = [], isLoading, isError } = useQuery({ queryKey: ['drinks', 'cart'], queryFn: () => fetchDrinks(true) })
+  const { data: storeSettings } = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings })
+  const contactNumbers = [
+    { provider: 'MTN', number: storeSettings?.mtn_mobile_money ?? '' },
+    { provider: 'Airtel', number: storeSettings?.airtel_money ?? '' },
+  ].filter((contact) => contact.number.trim())
 
   const items = useMemo(() => lines.map((line) => ({
     line,
@@ -43,6 +50,7 @@ export default function CartPage() {
           <div className="mt-2 flex flex-wrap items-end justify-between gap-2">
             <h1 className="font-heading text-3xl font-semibold tracking-[-.045em] text-[#214b31] sm:text-4xl">Your bag</h1>
             <div className="flex items-center gap-3 pb-1">
+              <a href="/orders" className="inline-flex items-center gap-1.5 rounded-full border border-[#e2e9e1] bg-white px-3 py-2 text-xs font-semibold text-[#4b7057] transition hover:bg-[#f1f6f1]"><ClipboardList size={14} />My orders</a>
               <p className="text-sm text-[#829188]">{itemCount} {itemCount === 1 ? 'item' : 'items'}</p>
               {itemCount > 0 && (
                 <button type="button" onClick={() => setPendingRemoval({ kind: 'clear' })} className="text-xs font-medium text-[#9b5140] hover:underline">Clear bag</button>
@@ -71,6 +79,7 @@ export default function CartPage() {
                 <div className="my-4 border-t border-dashed border-[#e5e9e2]" />
                 <div className="flex justify-between text-sm font-semibold text-[#314c35]"><span>Total</span><span>{currency(subtotal)}</span></div>
                 <p className="mt-3 text-[11px] leading-5 text-[#94a098]">Delivery details are confirmed during checkout.</p>
+                <button type="button" onClick={() => setContactSheetOpen(true)} className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#dce7dd] text-xs font-semibold text-[#28734b] transition hover:bg-[#f1f6f1]"><Phone size={14} />Call the store</button>
                 <a href="/checkout" className="mt-5 flex h-11 w-full items-center justify-center rounded-full bg-[#176b3a] text-xs font-semibold text-white transition hover:bg-[#12542e]">Continue to checkout</a>
               </aside>
             </div>}
@@ -90,6 +99,13 @@ export default function CartPage() {
         onConfirm={confirmRemoval}
         onClose={() => setPendingRemoval(null)}
       />
+      {contactSheetOpen && <div className="store-call-sheet-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setContactSheetOpen(false) }}>
+        <section role="dialog" aria-modal="true" aria-labelledby="store-call-sheet-title" className="store-call-sheet-panel">
+          <div className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-[#dce4dc]" />
+          <div className="flex items-start justify-between gap-3"><div><p className="text-[10px] font-semibold uppercase tracking-[.15em] text-[#83a18d]">Need help?</p><h2 id="store-call-sheet-title" className="mt-1 font-heading text-lg font-semibold text-[#314c35]">Call Immy Drinks</h2><p className="mt-1 text-xs text-[#89978e]">Choose which network number to call.</p></div><button type="button" aria-label="Close contact numbers" onClick={() => setContactSheetOpen(false)} className="grid size-9 shrink-0 place-items-center rounded-full bg-[#f3f5ee] text-[#526b5b]"><X size={17} /></button></div>
+          <div className="mt-5 grid gap-2">{contactNumbers.length ? contactNumbers.map(({ provider, number }) => <a key={provider} href={`tel:${number.replace(/[^+\d]/g, '')}`} onClick={() => setContactSheetOpen(false)} className="flex items-center justify-between gap-3 rounded-2xl border border-[#e4e9e2] bg-white px-4 py-3.5 transition hover:bg-[#f6f8f4]"><span><span className="block text-[10px] font-semibold uppercase tracking-wide text-[#83a18d]">{provider}</span><span className="mt-0.5 block text-sm font-semibold text-[#314c35]">{number}</span></span><span className="grid size-10 place-items-center rounded-full bg-[#e7f1e8] text-[#28734b]"><Phone size={17} /></span></a>) : <p className="rounded-2xl bg-[#f7f8f4] px-4 py-4 text-sm text-[#89978e]">Store contact numbers aren’t available right now.</p>}</div>
+        </section>
+      </div>}
     </div>
   )
 }

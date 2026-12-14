@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowRight, Check, Clock3, LoaderCircle, MapPin, PackageCheck, RefreshCw, RotateCcw, ShoppingBag, XCircle } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, Clock3, LoaderCircle, MapPin, PackageCheck, RefreshCw, RotateCcw, ShoppingBag, XCircle } from 'lucide-react'
 import FloatingNav from '@/components/FloatingNav'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import { useCartStore } from '@/lib/cart'
@@ -98,6 +98,7 @@ export default function MyOrdersPage() {
   })
   const [refreshing, setRefreshing] = useState(false)
   const [filter, setFilter] = useState<OrderFilter>('all')
+  const [completedExpanded, setCompletedExpanded] = useState(false)
   const [cancelDialogOrder, setCancelDialogOrder] = useState<CustomerOrder | null>(null)
   const [reorderedOrderId, setReorderedOrderId] = useState<string | null>(null)
   const [reorderNotice, setReorderNotice] = useState('')
@@ -132,6 +133,8 @@ export default function MyOrdersPage() {
     if (filter === 'past') return ['completed', 'cancelled'].includes(order.status)
     return true
   }), [filter, orders])
+  const completedOrders = filteredOrders.filter((order) => order.status === 'completed')
+  const visibleOrders = filteredOrders.filter((order) => order.status !== 'completed')
   const cancelMutation = useMutation({
     mutationFn: async (order: CustomerOrder) => {
       if (!supabase) throw new Error('Supabase is not configured.')
@@ -208,7 +211,7 @@ export default function MyOrdersPage() {
                     </div>
                     {cancelMutation.isError && <p role="alert" className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">{cancelMutation.error.message}</p>}
                     {reorderNotice && <p role="status" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#edf5ed] px-4 py-3 text-xs text-[#4f7758]"><span>{reorderNotice}</span><a href="/cart" className="font-semibold text-[#176b3a] hover:underline">View bag</a></p>}
-                    {filteredOrders.length ? <div className="mt-4 grid gap-4">{filteredOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} />)}</div>
+                    {filteredOrders.length ? <div className="mt-4 grid gap-4">{visibleOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} />)}{completedOrders.length > 0 && <section className="overflow-hidden rounded-[24px] border border-[#e9ece5] bg-white"><button type="button" aria-expanded={completedExpanded} onClick={() => setCompletedExpanded((expanded) => !expanded)} className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-[#f8faf7] sm:px-6"><span className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[#eaf3e9] text-[#438666]"><PackageCheck size={17} /></span><span><span className="block text-sm font-semibold text-[#314c35]">Completed orders</span><span className="mt-0.5 block text-[11px] text-[#89978e]">{completedOrders.length} {completedOrders.length === 1 ? 'order' : 'orders'} in your history</span></span></span><ChevronDown size={17} className={`shrink-0 text-[#71857a] transition-transform ${completedExpanded ? 'rotate-180' : ''}`} /></button>{completedExpanded && <div className="grid gap-4 border-t border-[#edf0ea] bg-[#f8faf7] p-4 sm:p-5">{completedOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} />)}</div>}</section>}</div>
                       : <section className="mt-4 rounded-[24px] border border-dashed border-[#d9e3da] bg-white/60 px-6 py-10 text-center"><p className="font-heading text-base font-semibold text-[#314c35]">No {filter === 'active' ? 'orders in progress' : 'past orders'}</p><p className="mt-1 text-sm text-[#89978e]">{filter === 'active' ? 'New orders will show up here as soon as they’re placed.' : 'Completed and cancelled orders will appear here.'}</p></section>}
                   </>
                     : <section className="mt-7 grid min-h-[300px] place-items-center rounded-[24px] border border-dashed border-[#d9e3da] bg-white/60 px-6 text-center"><div><span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#e7f1e8] text-[#4b8a65]"><PackageCheck size={23} /></span><h2 className="mt-4 font-heading text-lg font-semibold text-[#314c35]">No orders yet</h2><p className="mt-1 text-sm text-[#89978e]">When you place an order, you can track it here.</p><a href="/#menu" className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#176b3a] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#12542e]">Browse drinks <ArrowRight size={14} /></a></div></section>}
