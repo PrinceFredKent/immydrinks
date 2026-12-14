@@ -28,7 +28,7 @@ const currency = (amount: number) => `UGX ${amount.toLocaleString('en-UG')}`
 const statuses: OrderStatus[] = ['pending', 'confirmed', 'preparing', 'out_for_delivery', 'completed']
 const labels = ['Received', 'Confirmed', 'Preparing', 'On the way', 'Completed']
 type OrderFilter = 'all' | 'active' | 'past'
-const canCancelOrder = (status: OrderStatus) => ['pending', 'confirmed', 'preparing'].includes(status)
+const canCancelOrder = (status: OrderStatus) => ['pending', 'confirmed'].includes(status)
 const statusText: Record<OrderStatus, string> = {
   pending: 'Received',
   confirmed: 'Confirmed',
@@ -79,7 +79,7 @@ function OrderCard({ order, onCancel, cancelling, onReorder, reordered }: { orde
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf0ea] px-5 py-3 sm:px-6">
       <p className="text-[11px] text-[#89978e]">{isCancelled ? 'This order was cancelled.' : order.status === 'completed' ? 'Thanks for ordering with Immy Drinks.' : 'We’ll keep this status updated as your order progresses.'}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => onCancel(order)} disabled={!canCancelOrder(order.status) || cancelling} title={order.status === 'out_for_delivery' ? 'Orders can’t be cancelled once they’re on the way.' : undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition ${canCancelOrder(order.status) ? 'border-[#eadbd6] text-[#9b5140] hover:bg-[#fff1ed]' : 'cursor-not-allowed border-[#e7e9e5] text-[#9aa49d] opacity-70'}`}>{cancelling ? <LoaderCircle size={13} className="animate-spin" /> : <XCircle size={13} />}{isCancelled ? 'Cancelled' : order.status === 'out_for_delivery' ? 'On the way' : canCancelOrder(order.status) ? 'Cancel order' : 'Can’t cancel'}</button>
+        <button type="button" onClick={() => onCancel(order)} disabled={!canCancelOrder(order.status) || cancelling} title={order.status === 'preparing' ? 'Orders can’t be cancelled once preparation starts.' : order.status === 'out_for_delivery' ? 'Orders can’t be cancelled once they’re on the way.' : undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition ${canCancelOrder(order.status) ? 'border-[#eadbd6] text-[#9b5140] hover:bg-[#fff1ed]' : 'cursor-not-allowed border-[#e7e9e5] text-[#9aa49d] opacity-70'}`}>{cancelling ? <LoaderCircle size={13} className="animate-spin" /> : <XCircle size={13} />}{isCancelled ? 'Cancelled' : order.status === 'preparing' ? 'Preparing' : order.status === 'out_for_delivery' ? 'On the way' : order.status === 'completed' ? 'Completed' : canCancelOrder(order.status) ? 'Cancel order' : 'Can’t cancel'}</button>
         <button type="button" onClick={() => onReorder(order)} className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition ${reordered ? 'border-[#8ab39a] bg-[#eaf4eb] text-[#4d805d]' : 'border-[#e2e9e1] text-[#4b7057] hover:bg-[#f2f6f0]'}`}>{reordered ? <Check size={13} /> : <RotateCcw size={13} />}{reordered ? 'Added to bag' : 'Reorder'}</button>
         <a href={`/order-confirmation?order_id=${encodeURIComponent(order.id)}`} className="inline-flex items-center gap-1.5 rounded-full border border-[#e2e9e1] px-3.5 py-2 text-[11px] font-semibold text-[#4b7057] transition hover:bg-[#f2f6f0]">Order details <ArrowRight size={13} /></a>
       </div>

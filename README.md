@@ -28,6 +28,8 @@ Run SQL migrations in `supabase/` against the project before using the deployed 
 
 Apply `supabase/realtime-admin-notifications.sql` after `supabase/orders.sql` and `supabase/admin-orders.sql` to create secure per-admin notifications and publish orders for realtime updates. It does not backfill orders that already exist.
 
+Apply `supabase/customer-cancel-orders-before-preparation.sql` to allow customer cancellation only while an order is Received or Confirmed. Cancellation is blocked once preparation begins.
+
 ## Checks
 
 - `npm run lint`
