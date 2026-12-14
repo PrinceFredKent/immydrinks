@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -96,6 +96,23 @@ function generatedDrinkCopy(name: string, category: DrinkCategory) {
   return { tag: labelByCategory[category], description: cleanName ? `${cleanName}. ${description}` : description }
 }
 
+function useImagePreview(file: File | null) {
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!file) {
+      setPreviewUrl(null)
+      return
+    }
+
+    const url = URL.createObjectURL(file)
+    setPreviewUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+
+  return previewUrl
+}
+
 function AdminCatalogPageContent() {
   const queryClient = useQueryClient()
   const [query, setQuery] = useState('')
@@ -105,6 +122,7 @@ function AdminCatalogPageContent() {
   const [formOpen, setFormOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [drinkToDelete, setDrinkToDelete] = useState<Drink | null>(null)
+  const imagePreviewUrl = useImagePreview(form.image_file)
 
   const drinksQuery = useQuery({ queryKey: ['drinks', 'admin'], queryFn: () => fetchDrinks(true) })
   const drinks = drinksQuery.data ?? emptyDrinks
@@ -254,7 +272,7 @@ function AdminCatalogPageContent() {
             <section className="grid min-w-0 gap-3 rounded-2xl border border-[#e8ece5] bg-white p-4 sm:col-span-2" aria-label="Product image">
             <div className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Product photo <span className="font-normal text-[#89978e]">Shared group image and fallback for any flavor without its own photo</span>
               <label className="flex min-h-20 w-full min-w-0 cursor-pointer items-center gap-3 overflow-hidden rounded-xl border border-dashed border-[#cbd9cc] bg-[#f9fbf8] px-4 py-3 transition hover:border-[#8cb198]">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eaf2e9] text-[#4c8865]">{form.image_file ? <Check size={18} /> : <Upload size={18} />}</span>
+                <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#eaf2e9] text-[#4c8865]">{imagePreviewUrl ? <img src={imagePreviewUrl} alt="Selected product photo preview" className="h-full w-full object-cover" /> : form.image_path ? <DrinkImage path={form.image_path} alt="Current product photo" className="h-full w-full object-cover" /> : form.image_file ? <Check size={18} /> : <Upload size={18} />}</span>
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-[#42634f]">{form.image_file?.name ?? (form.image_path ? 'Current photo saved' : 'Choose an image')}</span><span className="mt-0.5 block text-[11px] font-normal text-[#93a097]">JPG, PNG or WebP</span></span>
                 <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => setForm({ ...form, image_file: event.target.files?.[0] ?? null })} />
               </label>

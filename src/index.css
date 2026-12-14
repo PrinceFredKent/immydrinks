@@ -317,6 +317,30 @@
   animation: page-fade-enter 220ms ease-out both;
 }
 
+.snow-cap {
+  position: relative;
+}
+
+.snow-cap::before {
+  position: absolute;
+  z-index: 1;
+  top: -4px;
+  right: 8px;
+  left: 8px;
+  height: 8px;
+  border-radius: 6px 6px 0 0;
+  background:
+    radial-gradient(circle at 10% 100%, #fff 4px, transparent 5px),
+    radial-gradient(circle at 35% 100%, #fff 5px, transparent 6px),
+    radial-gradient(circle at 60% 100%, #fff 3px, transparent 4px),
+    radial-gradient(circle at 85% 100%, #fff 4px, transparent 5px),
+    linear-gradient(#fff, #fff) bottom / 100% 3px no-repeat;
+  content: "";
+  filter: blur(.45px);
+  opacity: .88;
+  pointer-events: none;
+}
+
 @keyframes page-fade-enter {
   from { opacity: 0; }
   to { opacity: 1; }

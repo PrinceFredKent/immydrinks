@@ -4,7 +4,6 @@ import {
   ArrowDownUp,
   ArrowRight,
   Citrus,
-  Clock3,
   CupSoda,
   Heart,
   IceCreamBowl,
@@ -283,9 +282,6 @@ function App() {
               {featuredImagePath ? <DrinkImage path={featuredImagePath} alt={featuredDrink?.name ?? ''} loading="eager" className="h-full w-full origin-right scale-110 object-contain object-right drop-shadow-[0_22px_22px_rgba(44,74,53,.26)] sm:scale-125" /> : <div className="grid h-full w-full place-items-center text-[112px] drop-shadow-[0_18px_18px_rgba(60,86,61,.16)]" aria-hidden="true">🥤🍊</div>}
             </div>
             {featuredDrinks.length > 1 && <div aria-label="Featured drinks" className="absolute bottom-3 left-5 z-20 flex items-center gap-1.5 sm:bottom-4 sm:left-10">{featuredDrinks.map((drink, index) => <button key={drink.id} type="button" aria-label={`Show ${drink.name} in banner`} aria-pressed={index === activeBannerIndex} onClick={() => showFeaturedDrink(index)} className={`h-1.5 rounded-full transition-all duration-300 ${index === activeBannerIndex ? 'w-5 bg-[#176b3a]' : 'w-1.5 bg-[#8eaa96] hover:bg-[#176b3a]'}`} />)}</div>}
-            <div className="absolute bottom-5 right-5 hidden items-center gap-2 rounded-full border border-white/70 bg-white/75 px-3 py-2 text-xs text-[#4e6e5e] shadow-sm backdrop-blur sm:flex lg:right-10">
-              <Clock3 size={14} className="text-[#438666]" /> At your door in 30–45 min
-            </div>
           </section>
 
           <section className="mt-9 sm:mt-11" aria-label="Drink categories">
@@ -306,7 +302,7 @@ function App() {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div><h2 className="font-heading text-xl font-semibold tracking-tight text-[#2c4934] sm:text-2xl">Made for your day</h2><p className="mt-1 text-xs text-[#819188]">A few good things we’re pouring today</p></div>
               <div className="flex items-center gap-2">
-                <label className="flex h-10 w-[min(45vw,230px)] items-center gap-2 rounded-full border border-[#e6e8df] bg-white px-3 text-[#819188] focus-within:border-[#8eb69b] sm:w-56">
+                <label className="snow-cap flex h-10 w-[min(45vw,230px)] items-center gap-2 rounded-full border border-[#e6e8df] bg-white px-3 text-[#819188] focus-within:border-[#8eb69b] sm:w-56">
                   <Search size={16} className="shrink-0" />
                   <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search drinks" className="min-w-0 flex-1 bg-transparent text-xs text-[#314c35] outline-none placeholder:text-[#a3aea7]" />
                   {search && (

@@ -6,6 +6,7 @@ import CartCloudSync from './components/CartCloudSync.tsx'
 import ApplicationRoutes from './ApplicationRoutes.tsx'
 import AdminNotificationsProvider from './components/AdminNotificationsProvider.tsx'
 import AppInstallBanner from './components/AppInstallBanner.tsx'
+import Snowfall from './components/Snowfall.tsx'
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -31,6 +32,7 @@ createRoot(document.getElementById('root')!).render(
         <CartCloudSync />
         <AppInstallBanner />
         <ApplicationRoutes />
+        <Snowfall />
       </AdminNotificationsProvider>
     </QueryClientProvider>
   </StrictMode>,
