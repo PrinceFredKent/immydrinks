@@ -18,6 +18,7 @@ import { drinkCategories, fetchDrinks, getDrinkImagePath, getDrinkPrice, prefetc
 import { useCartStore } from '@/lib/cart'
 import { fetchStoreSettings, getNextStoreOpening } from '@/lib/storeSettings'
 import { useStoreOpenNow } from '@/hooks/useStoreOpenNow'
+import { useAdminNotifications } from '@/components/AdminNotificationsProvider'
 import { hapticHeart, hapticSuccess, hapticTick } from '@/lib/haptics'
 import type { Session } from '@supabase/supabase-js'
 import FloatingNav from '@/components/FloatingNav'
@@ -160,9 +161,11 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   const cartLines = useCartStore((state) => state.lines)
   const addToCart = useCartStore((state) => state.add)
   const setCartQuantity = useCartStore((state) => state.setQuantity)
+  const { isAdmin } = useAdminNotifications()
   const { data: drinks = [], isError: drinksError, isLoading } = useQuery({ queryKey: ['drinks'], queryFn: () => fetchDrinks(), refetchInterval: 60_000 })
   const { data: storeSettings } = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings, refetchInterval: 60_000 })
   const isStoreOpen = useStoreOpenNow(storeSettings?.weekly_hours)
+  const canOrder = isStoreOpen || isAdmin
   const nextStoreOpening = getNextStoreOpening(storeSettings?.weekly_hours)
   const needsFlavorSelection = Boolean(selectedDrink?.flavors?.length && !detailFlavor)
   const needsPackagingSelection = Boolean(selectedDrink?.packaging_options?.length && !detailPackaging)
@@ -271,7 +274,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   }
 
   function addDetailsToBag() {
-    if (!selectedDrink || !isStoreOpen) return
+    if (!selectedDrink || !canOrder) return
     if (selectedDrink.flavors?.length && !detailFlavor) {
       flavorOptionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
@@ -328,7 +331,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
         <main id="home">
           <FeaturedBanner
             featuredDrinks={featuredDrinks}
-            isStoreOpen={isStoreOpen}
+            isStoreOpen={canOrder}
             sizeSelections={sizeSelections}
             onOpenDetails={openDrinkDetails}
             onQuickAdd={(drink) => {
@@ -383,7 +386,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
             </div>
             {drinksError && <p role="status" className="mb-3 rounded-2xl bg-[#fff3e9] px-4 py-3 text-xs text-[#8b5c35]">We couldn’t load the live menu. Please try again in a moment.</p>}
             {favoriteError && <p role="status" className="mb-3 rounded-2xl bg-[#fff3e9] px-4 py-3 text-xs text-[#8b5c35]">{favoriteError}</p>}
-            {!isStoreOpen && <p role="status" className="mb-3 rounded-2xl border border-[#f0ddd5] bg-[#fff3ee] px-4 py-3 text-xs font-medium leading-5 text-[#925642]">{nextStoreOpening ? `Sorry, we’re closed right now. We’ll be open ${nextStoreOpening.when} at ${nextStoreOpening.time}.` : 'Sorry, we’re closed right now. Please check back later for our next opening.'} Add to bag and checkout are unavailable.</p>}
+            {!isStoreOpen && <p role="status" className="mb-3 rounded-2xl border border-[#f0ddd5] bg-[#fff3ee] px-4 py-3 text-xs font-medium leading-5 text-[#925642]">{nextStoreOpening ? `Sorry, we’re closed right now. We’ll be open ${nextStoreOpening.when} at ${nextStoreOpening.time}.` : 'Sorry, we’re closed right now. Please check back later for our next opening.'} {isAdmin ? 'Admin preview: ordering is enabled for you while closed.' : 'Add to bag and checkout are unavailable.'}</p>}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
               {visibleDrinks.map((drink, index) => {
                 const selectedSize = sizeSelections[drink.id] ?? 'standard'
@@ -425,8 +428,8 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                         <m.button
                           whileTap={{ scale: 0.88 }}
                           type="button"
-                          disabled={!isStoreOpen}
-                          title={!isStoreOpen ? 'Ordering is unavailable while the store is closed.' : undefined}
+                          disabled={!canOrder}
+                          title={!canOrder ? 'Ordering is unavailable while the store is closed.' : undefined}
                           onClick={() => {
                             hapticSuccess()
                             addToCart(drink.id, drink.has_sizes ? selectedSize : null)
@@ -438,13 +441,13 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                         </m.button>
                       </m.div>
                     ) : (
-                      <m.button whileTap={{ scale: 0.88 }} type="button" disabled={!isStoreOpen} title={!isStoreOpen ? 'Ordering is unavailable while the store is closed.' : undefined} onClick={() => {
+                      <m.button whileTap={{ scale: 0.88 }} type="button" disabled={!canOrder} title={!canOrder ? 'Ordering is unavailable while the store is closed.' : undefined} onClick={() => {
                         if (needsOptionsModal) openDrinkDetails(drink)
                         else {
                           hapticSuccess()
                           addToCart(drink.id, drink.has_sizes ? selectedSize : null)
                         }
-                      }} className="absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full bg-white text-[#176b3a] shadow-md transition hover:bg-[#176b3a] hover:text-white disabled:cursor-not-allowed disabled:bg-[#e1e6e1] disabled:text-[#8b978c] disabled:shadow-none disabled:hover:bg-[#e1e6e1]" aria-label={isStoreOpen ? drink.flavors?.length ? `Choose a flavor of ${drink.name}` : hasPackaging ? `Choose bottle option for ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag` : 'Ordering unavailable while the store is closed'}><Plus size={18} /></m.button>
+                      }} className="absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full bg-white text-[#176b3a] shadow-md transition hover:bg-[#176b3a] hover:text-white disabled:cursor-not-allowed disabled:bg-[#e1e6e1] disabled:text-[#8b978c] disabled:shadow-none disabled:hover:bg-[#e1e6e1]" aria-label={canOrder ? drink.flavors?.length ? `Choose a flavor of ${drink.name}` : hasPackaging ? `Choose bottle option for ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag` : 'Ordering unavailable while the store is closed'}><Plus size={18} /></m.button>
                     )}
                   </div>
                   <div className="px-1 pb-1 pt-3">
@@ -570,8 +573,8 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
               </div>
             </div>
             <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-5 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
-              <m.button whileTap={{ scale: 0.97 }} type="button" disabled={!isStoreOpen || needsFlavorSelection || needsPackagingSelection} aria-label={!isStoreOpen ? 'Ordering unavailable while the store is closed' : needsFlavorSelection ? `Choose a flavor for ${selectedDrink.name} above before adding it to your bag` : needsPackagingSelection ? `Choose a bottle option for ${selectedDrink.name} above before adding it to your bag` : `Add ${detailQuantity} ${selectedDrink.name} to bag for ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null) * detailQuantity)}`} title={!isStoreOpen ? 'Ordering is unavailable while the store is closed.' : needsFlavorSelection ? 'Select a flavor above, then add this drink to your bag.' : needsPackagingSelection ? 'Select a bottle option above, then add this drink to your bag.' : undefined} onClick={addDetailsToBag} style={detailScrolled && compactButtonWidth ? { width: `${compactButtonWidth}px` } : undefined} className={`pointer-events-auto flex h-12 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full px-5 text-sm font-semibold shadow-[0_10px_28px_rgba(20,70,42,.32)] transition-[width,padding,transform] duration-300 ease-out disabled:cursor-not-allowed disabled:bg-[#a8b9aa] disabled:text-[#536454] disabled:shadow-none ${!isStoreOpen || needsFlavorSelection || needsPackagingSelection ? 'bg-[#a8b9aa] text-[#536454]' : 'bg-[#176b3a] text-white hover:bg-[#12542e]'} ${detailScrolled && compactButtonWidth ? '' : 'w-full'}`}>
-                <span ref={addButtonContentRef} className="inline-flex w-max items-center gap-2"><ShoppingBag size={17} />{!isStoreOpen ? 'Store is closed' : needsFlavorSelection ? 'Choose a flavor above' : needsPackagingSelection ? 'Choose bottle above' : `Add ${detailQuantity} · ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null) * detailQuantity)}`}</span>
+              <m.button whileTap={{ scale: 0.97 }} type="button" disabled={!canOrder || needsFlavorSelection || needsPackagingSelection} aria-label={!canOrder ? 'Ordering unavailable while the store is closed' : needsFlavorSelection ? `Choose a flavor for ${selectedDrink.name} above before adding it to your bag` : needsPackagingSelection ? `Choose a bottle option for ${selectedDrink.name} above before adding it to your bag` : `Add ${detailQuantity} ${selectedDrink.name} to bag for ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null) * detailQuantity)}`} title={!canOrder ? 'Ordering is unavailable while the store is closed.' : needsFlavorSelection ? 'Select a flavor above, then add this drink to your bag.' : needsPackagingSelection ? 'Select a bottle option above, then add this drink to your bag.' : undefined} onClick={addDetailsToBag} style={detailScrolled && compactButtonWidth ? { width: `${compactButtonWidth}px` } : undefined} className={`pointer-events-auto flex h-12 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full px-5 text-sm font-semibold shadow-[0_10px_28px_rgba(20,70,42,.32)] transition-[width,padding,transform] duration-300 ease-out disabled:cursor-not-allowed disabled:bg-[#a8b9aa] disabled:text-[#536454] disabled:shadow-none ${!canOrder || needsFlavorSelection || needsPackagingSelection ? 'bg-[#a8b9aa] text-[#536454]' : 'bg-[#176b3a] text-white hover:bg-[#12542e]'} ${detailScrolled && compactButtonWidth ? '' : 'w-full'}`}>
+                <span ref={addButtonContentRef} className="inline-flex w-max items-center gap-2"><ShoppingBag size={17} />{!canOrder ? 'Store is closed' : needsFlavorSelection ? 'Choose a flavor above' : needsPackagingSelection ? 'Choose bottle above' : `Add ${detailQuantity} · ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null) * detailQuantity)}`}</span>
               </m.button>
             </div>
               </m.section>

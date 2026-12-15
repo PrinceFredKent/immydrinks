@@ -7,6 +7,7 @@ import { useCartStore } from '@/lib/cart'
 import { fetchDrinks } from '@/lib/drinks'
 import { fetchStoreSettings } from '@/lib/storeSettings'
 import { useStoreOpenNow } from '@/hooks/useStoreOpenNow'
+import { useAdminNotifications } from '@/components/AdminNotificationsProvider'
 import { supabase } from '@/lib/supabase'
 
 type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'out_for_delivery' | 'completed' | 'cancelled'
@@ -93,7 +94,9 @@ export default function MyOrdersPage() {
   const queryClient = useQueryClient()
   const accountQuery = useQuery({ queryKey: ['orders-account'], queryFn: fetchAccount, retry: false })
   const storeSettingsQuery = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings, refetchInterval: 60_000 })
+  const { isAdmin } = useAdminNotifications()
   const isStoreOpen = useStoreOpenNow(storeSettingsQuery.data?.weekly_hours)
+  const canOrder = isStoreOpen || isAdmin
   const account = accountQuery.data
   const ordersQuery = useQuery({
     queryKey: ['my-orders', account?.id],
@@ -175,7 +178,7 @@ export default function MyOrdersPage() {
   }
 
   function reorder(order: CustomerOrder) {
-    if (!isStoreOpen) return
+    if (!canOrder) return
     const catalog = drinksQuery.data ?? []
     let addedCount = 0
     for (const item of order.order_items) {
@@ -201,7 +204,7 @@ export default function MyOrdersPage() {
       <main className="pt-4 sm:pt-8">
         <p className="text-xs font-medium uppercase tracking-[.16em] text-[#83a18d]">Order history</p>
         <div className="mt-2 flex flex-wrap items-end justify-between gap-3"><div><h1 className="font-heading text-3xl font-semibold tracking-[-.045em] text-[#214b31] sm:text-4xl">My orders</h1><p className="mt-2 text-sm text-[#7e8e84]">Follow each order from preparation through delivery.</p></div><div className="flex items-center gap-2">{account && <span role="status" className={`inline-flex h-9 items-center gap-2 rounded-full px-3 text-[10px] font-medium ${ordersLive ? 'bg-[#eaf3e9] text-[#4b7b58]' : 'bg-[#f3f5ee] text-[#7e8e84]'}`}><span className={`size-1.5 rounded-full ${ordersLive ? 'bg-[#438666]' : 'bg-[#a2ada6]'}`} />{ordersLive ? 'Live' : 'Reconnecting'}</span>}{account && <button type="button" onClick={() => void refreshOrders()} disabled={refreshing || ordersQuery.isFetching} className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e4e9e2] bg-white px-4 text-xs font-medium text-[#587064] transition hover:bg-[#f1f6f1] disabled:opacity-50"><RefreshCw size={14} className={refreshing || ordersQuery.isFetching ? 'animate-spin' : ''} />Refresh</button>}</div></div>
-        {!isStoreOpen && <p role="status" className="mt-4 rounded-xl bg-[#f1f2ee] px-4 py-3 text-xs leading-5 text-[#68766c]">The store is closed right now. Reordering will be available when we reopen.</p>}
+        {!isStoreOpen && <p role="status" className="mt-4 rounded-xl bg-[#f1f2ee] px-4 py-3 text-xs leading-5 text-[#68766c]">{isAdmin ? 'Admin preview: the store is closed for customers, but reordering is enabled for you.' : 'The store is closed right now. Reordering will be available when we reopen.'}</p>}
 
         {accountQuery.isLoading ? <div className="mt-7 rounded-[24px] border border-[#e9ece5] bg-white p-10 text-center text-sm text-[#899990]">Checking your account…</div>
           : accountQuery.isError ? <div role="alert" className="mt-7 rounded-[24px] border border-[#e9ece5] bg-white p-6 text-sm text-[#9b5140]">{accountQuery.error.message}</div>
@@ -217,7 +220,7 @@ export default function MyOrdersPage() {
                     </div>
                     {cancelMutation.isError && <p role="alert" className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">{cancelMutation.error.message}</p>}
                     {reorderNotice && <p role="status" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#edf5ed] px-4 py-3 text-xs text-[#4f7758]"><span>{reorderNotice}</span><a href="/cart" className="font-semibold text-[#176b3a] hover:underline">View bag</a></p>}
-                    {filteredOrders.length ? <div className="mt-4 grid gap-4">{visibleOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} isStoreOpen={isStoreOpen} />)}{completedOrders.length > 0 && <section className="overflow-hidden rounded-[24px] border border-[#e9ece5] bg-white"><button type="button" aria-expanded={completedExpanded} onClick={() => setCompletedExpanded((expanded) => !expanded)} className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-[#f8faf7] sm:px-6"><span className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[#eaf3e9] text-[#438666]"><PackageCheck size={17} /></span><span><span className="block text-sm font-semibold text-[#314c35]">Completed orders</span><span className="mt-0.5 block text-[11px] text-[#89978e]">{completedOrders.length} {completedOrders.length === 1 ? 'order' : 'orders'} in your history</span></span></span><ChevronDown size={17} className={`shrink-0 text-[#71857a] transition-transform ${completedExpanded ? 'rotate-180' : ''}`} /></button>{completedExpanded && <div className="grid gap-4 border-t border-[#edf0ea] bg-[#f8faf7] p-4 sm:p-5">{completedOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} isStoreOpen={isStoreOpen} />)}</div>}</section>}</div>
+                    {filteredOrders.length ? <div className="mt-4 grid gap-4">{visibleOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} isStoreOpen={canOrder} />)}{completedOrders.length > 0 && <section className="overflow-hidden rounded-[24px] border border-[#e9ece5] bg-white"><button type="button" aria-expanded={completedExpanded} onClick={() => setCompletedExpanded((expanded) => !expanded)} className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-[#f8faf7] sm:px-6"><span className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[#eaf3e9] text-[#438666]"><PackageCheck size={17} /></span><span><span className="block text-sm font-semibold text-[#314c35]">Completed orders</span><span className="mt-0.5 block text-[11px] text-[#89978e]">{completedOrders.length} {completedOrders.length === 1 ? 'order' : 'orders'} in your history</span></span></span><ChevronDown size={17} className={`shrink-0 text-[#71857a] transition-transform ${completedExpanded ? 'rotate-180' : ''}`} /></button>{completedExpanded && <div className="grid gap-4 border-t border-[#edf0ea] bg-[#f8faf7] p-4 sm:p-5">{completedOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} isStoreOpen={canOrder} />)}</div>}</section>}</div>
                       : <section className="mt-4 rounded-[24px] border border-dashed border-[#d9e3da] bg-white/60 px-6 py-10 text-center"><p className="font-heading text-base font-semibold text-[#314c35]">No {filter === 'active' ? 'orders in progress' : 'past orders'}</p><p className="mt-1 text-sm text-[#89978e]">{filter === 'active' ? 'New orders will show up here as soon as they’re placed.' : 'Completed and cancelled orders will appear here.'}</p></section>}
                   </>
                     : <section className="mt-7 grid min-h-[300px] place-items-center rounded-[24px] border border-dashed border-[#d9e3da] bg-white/60 px-6 text-center"><div><span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#e7f1e8] text-[#4b8a65]"><PackageCheck size={23} /></span><h2 className="mt-4 font-heading text-lg font-semibold text-[#314c35]">No orders yet</h2><p className="mt-1 text-sm text-[#89978e]">When you place an order, you can track it here.</p><a href="/#menu" className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#176b3a] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#12542e]">Browse drinks <ArrowRight size={14} /></a></div></section>}
