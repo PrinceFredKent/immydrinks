@@ -53,14 +53,45 @@ function getClient() {
   return supabase
 }
 
+async function optimizeDrinkImage(file: File, suffix: string) {
+  if (!file.type.startsWith('image/')) return file
+
+  const maxDimension = suffix.includes('flavor') ? 1000 : 1440
+  let bitmap: ImageBitmap | undefined
+  try {
+    bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height))
+    const width = Math.max(1, Math.round(bitmap.width * scale))
+    const height = Math.max(1, Math.round(bitmap.height * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) return file
+    context.drawImage(bitmap, 0, 0, width, height)
+
+    const optimized = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82))
+    if (!optimized || optimized.type !== 'image/webp' || optimized.size >= file.size) return file
+
+    const baseName = file.name.replace(/\.[^.]+$/, '')
+    return new File([optimized], `${baseName}.webp`, { type: optimized.type, lastModified: file.lastModified })
+  } catch {
+    // Keep uploads working on browsers that cannot decode or encode this image.
+    return file
+  } finally {
+    bitmap?.close()
+  }
+}
+
 async function uploadDrinkImage(file: File, suffix: string) {
   const client = getClient()
-  const extension = file.name.split('.').pop()?.toLowerCase() || 'jpg'
+  const optimizedFile = await optimizeDrinkImage(file, suffix)
+  const extension = optimizedFile.name.split('.').pop()?.toLowerCase() || 'jpg'
   const path = `${crypto.randomUUID()}${suffix}.${extension}`
   try {
-    const { error } = await client.storage.from('drink-images').upload(path, file, {
+    const { error } = await client.storage.from('drink-images').upload(path, optimizedFile, {
       upsert: false,
-      contentType: file.type,
+      contentType: optimizedFile.type,
     })
     if (error) throw error
     return path
