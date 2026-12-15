@@ -49,7 +49,7 @@ export default function CheckoutPage() {
     drink: drinks.find((drink) => drink.id === line.drinkId),
   })).filter((item) => item.drink).map((item) => {
     const size = item.drink!.has_sizes ? (item.line.size ?? 'standard') as DrinkSize : null
-    return { ...item, size, price: getDrinkPrice(item.drink!, size) }
+    return { ...item, size, price: getDrinkPrice(item.drink!, size, item.line.packaging ?? null) }
   }), [drinks, lines])
   const subtotal = items.reduce((sum, item) => sum + item.price * item.line.quantity, 0)
   const mobileMoneyAvailable = subtotal >= 5000
@@ -122,6 +122,11 @@ export default function CheckoutPage() {
       setOrderError(`Choose a flavor for ${missingFlavor.drink?.name ?? 'each flavored drink'} from the menu before placing your order.`)
       return
     }
+    const missingPackaging = items.find(({ line, drink }) => drink?.packaging_options?.length && (!line.packaging || !drink.packaging_options.some((option) => option.name === line.packaging)))
+    if (missingPackaging) {
+      setOrderError(`Choose a bottle option for ${missingPackaging.drink?.name ?? 'each drink'} from the menu before placing your order.`)
+      return
+    }
     if (paymentMethod === 'mobile-money' && !mobileMoneyAvailable) {
       setOrderError('Mobile Money is available for orders of UGX 5,000 or more.')
       return
@@ -129,7 +134,7 @@ export default function CheckoutPage() {
     setOrderSaving(true)
     try {
       const { data: orderId, error } = await supabase.rpc('place_order', {
-        p_items: items.map(({ line, size }) => ({ drink_id: line.drinkId, quantity: line.quantity, size, flavor: line.flavor ?? null })),
+        p_items: items.map(({ line, size }) => ({ drink_id: line.drinkId, quantity: line.quantity, size, flavor: line.flavor ?? null, packaging: line.packaging ?? null })),
         p_payment_method: paymentMethod,
         p_delivery: {
           phone: profile.phone,
@@ -188,7 +193,7 @@ export default function CheckoutPage() {
                 <aside className="h-fit rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-6 lg:sticky lg:top-5">
                   <div className="flex items-center justify-between gap-3"><h2 className="font-heading text-base font-semibold text-[#314c35]">Order summary</h2><span className="shrink-0 rounded-full bg-[#f2f6ef] px-3 py-1.5 text-[11px] font-semibold text-[#6d8b73]">10–15 min</span></div>
                   <div className="mt-4 grid gap-3">
-                    {items.map(({ line, drink, size, price }) => drink && <div key={`${line.drinkId}-${size ?? 'single'}-${line.flavor ?? ''}`} className="flex items-center gap-3"><div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#e7f1e8]">{getDrinkImagePath(drink, line.flavor) ? <DrinkImage path={getDrinkImagePath(drink, line.flavor)!} alt={line.flavor ? `${drink.name}, ${line.flavor} flavor` : drink.name} className="h-full w-full object-cover" /> : <ShoppingBag size={17} className="text-[#5e9270]" />}</div><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#314c35]">{drink.name}</p><p className="mt-0.5 text-[11px] text-[#89978e]">{line.flavor ? line.flavor + " · " : ""}{size ? `${size === 'standard' ? 'Standard' : 'Large'} · ` : ''}Qty {line.quantity}</p></div><p className="text-xs font-medium text-[#506c59]">{currency(price * line.quantity)}</p></div>)}
+                    {items.map(({ line, drink, size, price }) => drink && <div key={`${line.drinkId}-${size ?? 'single'}-${line.flavor ?? ''}-${line.packaging ?? ''}`} className="flex items-center gap-3"><div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#e7f1e8]">{getDrinkImagePath(drink, line.flavor, size, line.packaging) ? <DrinkImage path={getDrinkImagePath(drink, line.flavor, size, line.packaging)!} alt={line.flavor ? `${drink.name}, ${line.flavor} flavor` : drink.name} className="h-full w-full object-cover" /> : <ShoppingBag size={17} className="text-[#5e9270]" />}</div><div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold text-[#314c35]">{drink.name}</p><p className="mt-0.5 text-[11px] text-[#89978e]">{[line.flavor, line.packaging, size ? (size === 'standard' ? 'Standard' : 'Large') : null, `Qty ${line.quantity}`].filter(Boolean).join(' · ')}</p></div><p className="text-xs font-medium text-[#506c59]">{currency(price * line.quantity)}</p></div>)}
                   </div>
                   <div className="my-4 border-t border-dashed border-[#e5e9e2]" />
                   <div className="flex justify-between text-xs text-[#7f8f85]"><span>Drinks subtotal</span><span>{currency(subtotal)}</span></div>

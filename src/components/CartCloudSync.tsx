@@ -10,13 +10,14 @@ function parseCartLines(value: unknown): CartLine[] {
     if (!Number.isInteger(line.drinkId) || Number(line.drinkId) <= 0 || !Number.isInteger(line.quantity) || Number(line.quantity) <= 0) return []
     if (line.size != null && line.size !== 'standard' && line.size !== 'large') return []
     if (line.flavor != null && (typeof line.flavor !== 'string' || line.flavor.length > 80)) return []
-    return [{ drinkId: Number(line.drinkId), quantity: Number(line.quantity), size: line.size as CartLine['size'], flavor: typeof line.flavor === 'string' ? line.flavor : null }]
+    if (line.packaging != null && (typeof line.packaging !== 'string' || line.packaging.length > 80)) return []
+    return [{ drinkId: Number(line.drinkId), quantity: Number(line.quantity), size: line.size as CartLine['size'], flavor: typeof line.flavor === 'string' ? line.flavor : null, packaging: typeof line.packaging === 'string' ? line.packaging : null }]
   })
 }
 
 function mergeCartLines(cloud: CartLine[], guest: CartLine[]) {
   const merged = new Map<string, CartLine>()
-  const keyFor = (line: CartLine) => `${line.drinkId}:${line.size ?? 'single'}:${line.flavor ?? ''}`
+  const keyFor = (line: CartLine) => `${line.drinkId}:${line.size ?? 'single'}:${line.flavor ?? ''}:${line.packaging ?? ''}`
   for (const line of cloud) merged.set(keyFor(line), line)
   for (const line of guest) {
     const key = keyFor(line)

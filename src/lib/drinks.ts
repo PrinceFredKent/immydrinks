@@ -14,6 +14,7 @@ export const drinkCategories = [
 export type DrinkCategory = (typeof drinkCategories)[number]
 export type DrinkSize = 'standard' | 'large'
 export type DrinkFlavor = { id: string; name: string; image_path: string | null; image_file: File | null }
+export type DrinkPackagingOption = { name: string; price_ugx: number; image_path?: string | null; image_file?: File | null }
 
 export function supportsDrinkSizes(category: DrinkCategory) {
   return !['Sodas', 'Energy drinks', 'Desserts & cakes'].includes(category)
@@ -32,6 +33,8 @@ export type Drink = {
   banner_image_path: string | null
   flavors: string[]
   flavor_images: Record<string, string>
+  size_images?: Partial<Record<DrinkSize, string>>
+  packaging_options: DrinkPackagingOption[]
   is_available: boolean
   show_on_homepage: boolean
   sort_order: number
@@ -39,8 +42,10 @@ export type Drink = {
   color: string
 }
 
-export type DrinkInput = Omit<Drink, 'id' | 'created_at' | 'image_path' | 'banner_image_path' | 'color' | 'flavors' | 'flavor_images'> & {
+export type DrinkInput = Omit<Drink, 'id' | 'created_at' | 'image_path' | 'banner_image_path' | 'color' | 'flavors' | 'flavor_images' | 'size_images'> & {
   flavors: DrinkFlavor[]
+  size_images?: Partial<Record<DrinkSize, string | null>>
+  size_image_files?: Partial<Record<DrinkSize, File | null>>
   image_path?: string | null
   banner_image_path?: string | null
   image_file?: File | null
@@ -131,6 +136,16 @@ export async function prefetchDrinkImageUrls(drinks: Drink[], queryClient: Query
         if (path) paths.add(path)
       }
     }
+    if (drink.size_images) {
+      for (const path of Object.values(drink.size_images)) {
+        if (path) paths.add(path)
+      }
+    }
+    if (drink.packaging_options) {
+      for (const option of drink.packaging_options) {
+        if (option.image_path) paths.add(option.image_path)
+      }
+    }
   }
   const missing = [...paths].filter((path) => !queryClient.getQueryData(['drink-image-url', path]))
   if (missing.length === 0) return
@@ -167,6 +182,29 @@ export async function saveDrink(input: DrinkInput, id?: number) {
     if (path) flavorImages[flavor.name.trim()] = path
   }
 
+  const sizeImages: Partial<Record<DrinkSize, string>> = {}
+  if (input.has_sizes && supportsDrinkSizes(input.category)) {
+    for (const size of ['standard', 'large'] as const) {
+      let path = input.size_images?.[size] ?? null
+      const file = input.size_image_files?.[size]
+      if (file) {
+        path = await uploadDrinkImage(file, `-${size}`)
+      }
+      if (path) sizeImages[size] = path
+    }
+  }
+
+  const packagingOptions: { name: string; price_ugx: number; image_path: string | null }[] = []
+  for (const option of input.packaging_options ?? []) {
+    const name = option.name.trim()
+    if (!name) continue
+    let path = option.image_path ?? null
+    if (option.image_file) {
+      path = await uploadDrinkImage(option.image_file, '-packaging')
+    }
+    packagingOptions.push({ name, price_ugx: Math.round(option.price_ugx), image_path: path })
+  }
+
   const values = {
     name: input.name,
     description: input.description,
@@ -182,6 +220,8 @@ export async function saveDrink(input: DrinkInput, id?: number) {
     banner_image_path: bannerImagePath,
     flavors: [...new Set(input.flavors.map((flavor) => flavor.name.trim()).filter(Boolean))],
     flavor_images: flavorImages,
+    size_images: sizeImages,
+    packaging_options: packagingOptions,
     color: input.color ?? 'bg-[#e7f1e8]',
   }
   if (id) {
@@ -206,12 +246,22 @@ export async function saveDrink(input: DrinkInput, id?: number) {
   }
 }
 
-export function getDrinkPrice(drink: Drink, size?: DrinkSize | null) {
+export function getDrinkPrice(drink: Drink, size?: DrinkSize | null, packaging?: string | null) {
+  const packagingPrice = packaging ? drink.packaging_options?.find((option) => option.name === packaging)?.price_ugx : undefined
+  if (packagingPrice != null) return packagingPrice
   return drink.has_sizes && size === 'large' ? (drink.large_price_ugx ?? drink.price_ugx) : drink.price_ugx
 }
 
-export function getDrinkImagePath(drink: Drink, flavor?: string | null) {
-  return (flavor ? drink.flavor_images?.[flavor] : null) || drink.image_path
+export function getDrinkImagePath(
+  drink: Drink,
+  flavor?: string | null,
+  size?: DrinkSize | null,
+  packaging?: string | null,
+) {
+  const packagingImage = packaging ? drink.packaging_options?.find((option) => option.name === packaging)?.image_path : null
+  const flavorImage = flavor ? drink.flavor_images?.[flavor] : null
+  const sizeImage = drink.has_sizes && size ? drink.size_images?.[size] : null
+  return packagingImage || flavorImage || sizeImage || drink.image_path
 }
 
 export async function setDrinkAvailability(id: number, isAvailable: boolean) {
@@ -225,7 +275,13 @@ export async function removeDrink(drink: Drink) {
   const client = getClient()
   const { error } = await client.from('drinks').delete().eq('id', drink.id)
   if (error) throw error
-  const paths = [drink.image_path, drink.banner_image_path, ...Object.values(drink.flavor_images ?? {})].filter((path): path is string => Boolean(path))
+  const paths = [
+    drink.image_path,
+    drink.banner_image_path,
+    ...Object.values(drink.flavor_images ?? {}),
+    ...Object.values(drink.size_images ?? {}),
+    ...(drink.packaging_options ?? []).map((option) => option.image_path),
+  ].filter((path): path is string => Boolean(path))
   if (paths.length) {
     const { error: imageError } = await client.storage.from('drink-images').remove(paths)
     if (imageError) throw imageError

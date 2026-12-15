@@ -18,7 +18,7 @@ export default function FloatingNav({ active }: FloatingNavProps) {
   const { data: drinks = [] } = useQuery({ queryKey: ['drinks'], queryFn: () => fetchDrinks(), staleTime: 60_000, enabled: count > 0 })
   const subtotal = lines.reduce((sum, line) => {
     const drink = drinks.find((item) => item.id === line.drinkId)
-    return sum + (drink ? getDrinkPrice(drink, line.size ?? (drink.has_sizes ? 'standard' : null)) * line.quantity : 0)
+    return sum + (drink ? getDrinkPrice(drink, line.size ?? (drink.has_sizes ? 'standard' : null), line.packaging ?? null) * line.quantity : 0)
   }, 0)
   const orderStateQuery = useQuery({
     queryKey: ['nav-customer-orders'],

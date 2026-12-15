@@ -10,7 +10,7 @@ import { useStoreOpenNow } from '@/hooks/useStoreOpenNow'
 import { supabase } from '@/lib/supabase'
 
 type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'out_for_delivery' | 'completed' | 'cancelled'
-type OrderItem = { id: number; drink_name: string; unit_price_ugx: number; quantity: number; size: 'standard' | 'large' | null; flavor: string | null }
+type OrderItem = { id: number; drink_name: string; unit_price_ugx: number; quantity: number; size: 'standard' | 'large' | null; flavor: string | null; packaging: string | null }
 type CustomerOrder = {
   id: string
   status: OrderStatus
@@ -52,7 +52,7 @@ async function fetchOrders(userId: string): Promise<CustomerOrder[]> {
   if (!supabase) throw new Error('Supabase is not configured.')
   const { data, error } = await supabase
     .from('orders')
-    .select('id, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, order_items(id, drink_name, unit_price_ugx, quantity, size, flavor)')
+    .select('id, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, order_items(id, drink_name, unit_price_ugx, quantity, size, flavor, packaging)')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
   if (error) throw error
@@ -74,7 +74,7 @@ function OrderCard({ order, onCancel, cancelling, onReorder, reordered, isStoreO
     </ol></div>}
 
     <div className="grid gap-5 px-5 py-5 sm:px-6 md:grid-cols-[1fr_230px]">
-      <div><h3 className="text-xs font-semibold text-[#5d7165]">Your drinks</h3><ul className="mt-3 grid gap-3">{order.order_items.map((item) => <li key={item.id} className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-medium text-[#314c35]">{item.quantity} × {item.drink_name}{item.flavor ? " · " + item.flavor : ""}</p><p className="mt-0.5 text-[11px] text-[#89978e]">{item.size ? `${item.size === 'standard' ? 'Standard' : 'Large'} · ` : ''}{currency(item.unit_price_ugx)} each</p></div><p className="shrink-0 text-xs font-medium text-[#506c59]">{currency(item.unit_price_ugx * item.quantity)}</p></li>)}</ul></div>
+      <div><h3 className="text-xs font-semibold text-[#5d7165]">Your drinks</h3><ul className="mt-3 grid gap-3">{order.order_items.map((item) => <li key={item.id} className="flex items-center justify-between gap-3"><div className="min-w-0"><p className="truncate text-sm font-medium text-[#314c35]">{item.quantity} × {item.drink_name}{item.flavor ? " · " + item.flavor : ""}</p><p className="mt-0.5 text-[11px] text-[#89978e]">{[item.packaging, item.size ? (item.size === 'standard' ? 'Standard' : 'Large') : null, `${currency(item.unit_price_ugx)} each`].filter(Boolean).join(' · ')}</p></div><p className="shrink-0 text-xs font-medium text-[#506c59]">{currency(item.unit_price_ugx * item.quantity)}</p></li>)}</ul></div>
       <div className="order-delivery-panel rounded-2xl bg-[#fafbf8] p-4"><div className="flex items-center gap-2 text-xs font-semibold text-[#40574a]"><MapPin size={14} className="text-[#438666]" />Delivery address</div><p className="mt-2 text-xs font-medium text-[#314c35]">{[order.delivery_neighborhood, order.building_name].filter(Boolean).join(' · ') || 'Address on file'}</p>{(order.floor || order.room_number) && <p className="mt-1 text-[11px] text-[#89978e]">{[order.floor && `Floor ${order.floor}`, order.room_number && `Room ${order.room_number}`].filter(Boolean).join(' · ')}</p>}<p className="mt-2 text-[11px] text-[#71857a]">{order.delivery_phone}</p><div className="mt-3 flex items-center gap-1.5 border-t border-[#e8ece5] pt-3 text-[10px] text-[#71857a]"><ShoppingBag size={12} />{order.payment_method === 'cash' ? 'Cash' : 'Mobile Money'}<span className="ml-auto inline-flex items-center gap-1 rounded-full bg-[#eaf3e9] px-2 py-1 font-medium text-[#52795b]"><Clock3 size={11} />10–15 min</span></div></div>
     </div>
 
@@ -183,7 +183,7 @@ export default function MyOrdersPage() {
       if (!match) continue
       const size = item.size ?? (match.has_sizes ? 'standard' : null)
       for (let i = 0; i < item.quantity; i += 1) {
-        addToCart(match.id, size, item.flavor ?? null)
+        addToCart(match.id, size, item.flavor ?? null, item.packaging ?? null)
         addedCount += 1
       }
     }

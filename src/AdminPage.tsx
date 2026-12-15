@@ -22,6 +22,7 @@ import {
   type Drink,
   type DrinkCategory,
   type DrinkFlavor,
+  type DrinkPackagingOption,
 } from '@/lib/drinks'
 import { supabase } from '@/lib/supabase'
 import FloatingNav from '@/components/FloatingNav'
@@ -39,6 +40,9 @@ type FormState = {
   category: DrinkCategory
   tag: string
   flavors: DrinkFlavor[]
+  size_images: { standard: string | null; large: string | null }
+  size_image_files: { standard: File | null; large: File | null }
+  packaging_options: { id: string; name: string; price_ugx: string; image_path: string | null; image_file: File | null }[]
   copyMode: 'auto' | 'manual'
   is_available: boolean
   show_on_homepage: boolean
@@ -57,6 +61,9 @@ const blankForm: FormState = {
   category: drinkCategories[0],
   tag: '',
   flavors: [],
+  size_images: { standard: null, large: null },
+  size_image_files: { standard: null, large: null },
+  packaging_options: [],
   copyMode: 'auto',
   is_available: true,
   show_on_homepage: false,
@@ -156,6 +163,9 @@ function AdminCatalogPageContent() {
       category: form.category,
       tag: (form.copyMode === 'auto' ? generatedDrinkCopy(form.name, form.category).tag : form.tag.trim()) || null,
       flavors: form.flavors.map((flavor) => ({ ...flavor, name: flavor.name.trim() })).filter((flavor) => flavor.name),
+      size_images: form.size_images,
+      size_image_files: form.size_image_files,
+      packaging_options: form.packaging_options.map((option) => ({ name: option.name.trim(), price_ugx: Number(option.price_ugx), image_path: option.image_path, image_file: option.image_file })) as DrinkPackagingOption[],
       description: (form.copyMode === 'auto' ? generatedDrinkCopy(form.name, form.category).description : form.description.trim()),
       is_available: form.is_available,
       show_on_homepage: form.show_on_homepage,
@@ -207,6 +217,9 @@ function AdminCatalogPageContent() {
       category: drink.category,
       tag: drink.tag ?? '',
       flavors: (drink.flavors ?? []).map((name) => ({ id: crypto.randomUUID(), name, image_path: drink.flavor_images?.[name] ?? null, image_file: null })),
+      size_images: { standard: drink.size_images?.standard ?? null, large: drink.size_images?.large ?? null },
+      size_image_files: { standard: null, large: null },
+      packaging_options: (drink.packaging_options ?? []).map((option) => ({ id: crypto.randomUUID(), name: option.name, price_ugx: String(option.price_ugx), image_path: option.image_path ?? null, image_file: null })),
       copyMode: 'manual',
       is_available: drink.is_available,
       show_on_homepage: drink.show_on_homepage,
@@ -262,9 +275,23 @@ function AdminCatalogPageContent() {
               <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Category<ResponsiveSelect value={form.category} ariaLabel="Drink category" onChange={(value) => { const category = value as DrinkCategory; setForm((current) => ({ ...current, category, has_sizes: supportsDrinkSizes(category) && current.has_sizes, ...(current.copyMode === 'auto' ? generatedDrinkCopy(current.name, category) : {}) })) }} className="h-11 rounded-xl border border-[#e2e8e0] bg-white px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" options={drinkCategories.map((category) => ({ value: category, label: category }))} /></label>
             </div>
             {!form.has_sizes && <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Price (UGX)<input required type="number" min="0" step="100" value={form.price_ugx} onChange={(event) => setForm({ ...form, price_ugx: event.target.value })} placeholder="8500" className="h-11 rounded-xl border border-[#e2e8e0] bg-[#fcfdfb] px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label>}
-            {supportsDrinkSizes(form.category) && <div className="grid gap-3 rounded-2xl border border-[#e8ece5] bg-[#fbfcfa] p-4 sm:col-span-2">
+            {supportsDrinkSizes(form.category) && !(form.category === 'Mineral water' && form.packaging_options.length > 0) && <div className="grid gap-3 rounded-2xl border border-[#e8ece5] bg-[#fbfcfa] p-4 sm:col-span-2">
               <label className="flex items-center gap-3 text-sm font-medium text-[#50685a]"><input type="checkbox" checked={form.has_sizes} onChange={(event) => setForm({ ...form, has_sizes: event.target.checked })} className="size-4 accent-[#176b3a]" />Offer Standard and Large sizes</label>
-              {form.has_sizes && <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Standard price (UGX)<input required type="number" min="0" step="100" value={form.price_ugx} onChange={(event) => setForm({ ...form, price_ugx: event.target.value })} placeholder="5000" className="h-11 rounded-xl border border-[#e2e8e0] bg-white px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label><label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Large price (UGX)<input required type="number" min="0" step="100" value={form.large_price_ugx} onChange={(event) => setForm({ ...form, large_price_ugx: event.target.value })} placeholder="7000" className="h-11 rounded-xl border border-[#e2e8e0] bg-white px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label></div>}
+              {form.has_sizes && <div className="grid gap-3 sm:grid-cols-2">
+                <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Standard price (UGX)<input required type="number" min="0" step="100" value={form.price_ugx} onChange={(event) => setForm({ ...form, price_ugx: event.target.value })} placeholder="5000" className="h-11 rounded-xl border border-[#e2e8e0] bg-white px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label>
+                <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Large price (UGX)<input required type="number" min="0" step="100" value={form.large_price_ugx} onChange={(event) => setForm({ ...form, large_price_ugx: event.target.value })} placeholder="7000" className="h-11 rounded-xl border border-[#e2e8e0] bg-white px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]" /></label>
+                {(['standard', 'large'] as const).map((size) => (
+                  <div key={size} className="grid min-w-0 gap-1.5 text-xs font-medium text-[#5d7165]">
+                    <span className="capitalize">{size} photo <span className="font-normal text-[#89978e]">(optional)</span></span>
+                    <label htmlFor={`size-image-${size}`} className="flex h-10 w-full min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-lg border border-dashed border-[#cbd9cc] bg-[#f9fbf8] px-2.5 transition hover:border-[#8cb198]">
+                      {form.size_images[size] && <span className="size-7 shrink-0 overflow-hidden rounded-md bg-[#e7f1e8]"><DrinkImage path={form.size_images[size]!} alt="" className="h-full w-full object-cover" /></span>}
+                      <Upload size={14} className="shrink-0 text-[#4c8865]" />
+                      <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-[#42634f]">{form.size_image_files[size]?.name ?? (form.size_images[size] ? `Current ${size} image` : `Choose ${size} image`)}</span>
+                    </label>
+                    <input id={`size-image-${size}`} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => setForm((current) => ({ ...current, size_image_files: { ...current.size_image_files, [size]: event.target.files?.[0] ?? null } }))} />
+                  </div>
+                ))}
+              </div>}
             </div>}
             <section className="grid min-w-0 gap-3 rounded-2xl border border-[#e8ece5] bg-white p-4 sm:col-span-2 sm:grid-cols-2" aria-label="Storefront copy">
               <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2"><div><p className="text-xs font-semibold uppercase tracking-[.12em] text-[#83a18d]">Storefront copy</p><p className="mt-1 text-[11px] text-[#89978e]">Generated copy uses only the name and category. It won’t claim specific ingredients.</p></div><button type="button" onClick={() => setForm((current) => ({ ...current, ...generatedDrinkCopy(current.name, current.category), copyMode: 'auto' }))} className="rounded-full border border-[#dfe8df] px-3 py-2 text-[11px] font-semibold text-[#4b7057] transition hover:bg-[#f2f6f0]">Generate copy</button></div>
@@ -281,6 +308,95 @@ function AdminCatalogPageContent() {
               </div>)}
               <button type="button" disabled={form.flavors.length >= 30} onClick={() => setForm((current) => ({ ...current, flavors: [...current.flavors, { id: crypto.randomUUID(), name: '', image_path: null, image_file: null }] }))} className="inline-flex h-10 w-fit items-center justify-center gap-2 rounded-full border border-[#dfe8df] px-4 text-xs font-semibold text-[#4b7057] transition hover:bg-[#f2f6f0] disabled:cursor-not-allowed disabled:opacity-50"><CirclePlus size={15} />{form.flavors.length ? 'Add another flavor' : 'Add a flavor'}</button>
             </section>
+            {(() => {
+              const isWater = form.category === 'Mineral water'
+              const isSoda = form.category === 'Sodas'
+              const sectionTitle = isWater ? 'Litre options' : isSoda ? 'Bottle options' : 'Packaging / container options'
+              const sectionDesc = isWater
+                ? 'Optional · set separate prices and photos for each bottle volume (e.g. 500ml, 1 Litre, 1.5 Litres).'
+                : isSoda
+                  ? 'Optional · set separate prices and photos for Plastic Bottle, Glass Bottle, Can, etc. Overrides the base price when added.'
+                  : 'Optional · set separate prices and photos for different containers or packs. Overrides the base price when added.'
+              const nameLabel = isWater ? 'Litre / volume' : isSoda ? 'Bottle type' : 'Option name'
+              const addLabel = isWater
+                ? (form.packaging_options.length ? 'Add another litre option' : 'Add a litre option')
+                : isSoda
+                  ? (form.packaging_options.length ? 'Add another bottle option' : 'Add a bottle option')
+                  : (form.packaging_options.length ? 'Add another option' : 'Add an option')
+              return (
+                <section className="grid min-w-0 gap-4 rounded-2xl border border-[#e8ece5] bg-white p-4 sm:col-span-2" aria-label={sectionTitle}>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-[.12em] text-[#83a18d]">{sectionTitle}</p>
+                      <p className="mt-1 text-[11px] text-[#89978e]">{sectionDesc}</p>
+                    </div>
+                    <span className="rounded-full bg-[#f2f6ef] px-2.5 py-1 text-[10px] text-[#6d8b73]">{form.packaging_options.length}/10</span>
+                  </div>
+                  {form.packaging_options.map((option, index) => (
+                    <div key={option.id} className="grid min-w-0 gap-3 rounded-xl border border-[#edf0ea] bg-[#fbfcfa] p-3 sm:grid-cols-[minmax(0,1fr)_minmax(130px,.55fr)_minmax(190px,.85fr)_auto] sm:items-end">
+                      <label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#5d7165]">
+                        {nameLabel}
+                        <input
+                          required
+                          maxLength={80}
+                          value={option.name}
+                          onChange={(event) => setForm((current) => ({ ...current, packaging_options: current.packaging_options.map((item) => item.id === option.id ? { ...item, name: event.target.value } : item) }))}
+                          placeholder={isWater ? (index === 0 ? 'e.g. 500ml' : 'e.g. 1.5 Litres') : (index === 0 ? 'e.g. Plastic Bottle' : 'e.g. Glass Bottle')}
+                          className="h-10 rounded-lg border border-[#e2e8e0] bg-[#fcfdfb] px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]"
+                        />
+                      </label>
+                      <label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#5d7165]">
+                        Price (UGX)
+                        <input
+                          required
+                          type="number"
+                          min="0"
+                          step="100"
+                          value={option.price_ugx}
+                          onChange={(event) => setForm((current) => ({ ...current, packaging_options: current.packaging_options.map((item) => item.id === option.id ? { ...item, price_ugx: event.target.value } : item) }))}
+                          placeholder="2000"
+                          className="h-10 rounded-lg border border-[#e2e8e0] bg-[#fcfdfb] px-3 text-sm text-[#2c4934] outline-none focus:border-[#81ae8d]"
+                        />
+                      </label>
+                      <div className="grid min-w-0 gap-1.5 text-xs font-medium text-[#5d7165]">
+                        Option photo
+                        <label htmlFor={`packaging-image-${option.id}`} className="flex h-10 w-full min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-lg border border-dashed border-[#cbd9cc] bg-[#f9fbf8] px-2.5 transition hover:border-[#8cb198]">
+                          {option.image_path && <span className="size-7 shrink-0 overflow-hidden rounded-md bg-[#e7f1e8]"><DrinkImage path={option.image_path} alt="" className="h-full w-full object-cover" /></span>}
+                          <Upload size={14} className="shrink-0 text-[#4c8865]" />
+                          <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-[#42634f]">{option.image_file?.name ?? (option.image_path ? 'Current photo' : 'Choose an image')}</span>
+                        </label>
+                        <input id={`packaging-image-${option.id}`} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => setForm((current) => ({ ...current, packaging_options: current.packaging_options.map((item) => item.id === option.id ? { ...item, image_file: event.target.files?.[0] ?? null } : item) }))} />
+                      </div>
+                      <button type="button" onClick={() => setForm((current) => ({ ...current, packaging_options: current.packaging_options.filter((item) => item.id !== option.id) }))} aria-label={`Remove option ${option.name || index + 1}`} className="grid size-10 place-items-center justify-self-end rounded-full text-[#a18a83] transition hover:bg-[#fff0ec] hover:text-[#a44f3b]"><Trash2 size={15} /></button>
+                    </div>
+                  ))}
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={form.packaging_options.length >= 10} onClick={() => setForm((current) => ({ ...current, packaging_options: [...current.packaging_options, { id: crypto.randomUUID(), name: '', price_ugx: current.price_ugx || '', image_path: null, image_file: null }] }))} className="inline-flex h-10 w-fit items-center justify-center gap-2 rounded-full border border-[#dfe8df] px-4 text-xs font-semibold text-[#4b7057] transition hover:bg-[#f2f6f0] disabled:cursor-not-allowed disabled:opacity-50"><CirclePlus size={15} />{addLabel}</button>
+                    {form.packaging_options.length === 0 && (isSoda || isWater) && (
+                      <button
+                        type="button"
+                        onClick={() => setForm((current) => ({
+                          ...current,
+                          has_sizes: isWater ? false : current.has_sizes,
+                          packaging_options: isWater
+                            ? [
+                              { id: crypto.randomUUID(), name: '500ml', price_ugx: current.price_ugx || '', image_path: null, image_file: null },
+                              { id: crypto.randomUUID(), name: '1.5 Litres', price_ugx: current.price_ugx ? String(Number(current.price_ugx) + 1000) : '', image_path: null, image_file: null },
+                            ]
+                            : [
+                              { id: crypto.randomUUID(), name: 'Plastic Bottle', price_ugx: current.price_ugx || '', image_path: null, image_file: null },
+                              { id: crypto.randomUUID(), name: 'Glass Bottle', price_ugx: current.price_ugx ? String(Number(current.price_ugx) + 500) : '', image_path: null, image_file: null },
+                            ],
+                        }))}
+                        className="inline-flex h-10 w-fit items-center justify-center rounded-full border border-[#dfe8df] bg-[#f7faf6] px-4 text-xs font-medium text-[#4b7057] transition hover:bg-[#edf3ee]"
+                      >
+                        {isWater ? 'Quick fill: 500ml & 1.5L' : 'Quick fill: Plastic & Glass'}
+                      </button>
+                    )}
+                  </div>
+                </section>
+              )
+            })()}
             <section className="grid min-w-0 gap-3 rounded-2xl border border-[#e8ece5] bg-white p-4 sm:col-span-2" aria-label="Product image">
             <div className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Product photo <span className="font-normal text-[#89978e]">Shared group image and fallback for any flavor without its own photo</span>
               <label className="flex min-h-20 w-full min-w-0 cursor-pointer items-center gap-3 overflow-hidden rounded-xl border border-dashed border-[#cbd9cc] bg-[#f9fbf8] px-4 py-3 transition hover:border-[#8cb198]">
@@ -322,7 +438,7 @@ function AdminCatalogPageContent() {
                   <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#edf3eb] text-[#75a081]">{drink.image_path ? <DrinkImage path={drink.image_path} alt="" className="h-full w-full object-cover" /> : <ImageIcon size={19} />}</div>
                   <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-sm font-semibold text-[#314c35]">{drink.name}</h3><span className={`rounded-full px-2 py-0.5 text-[9px] font-medium ${drink.is_available ? 'bg-[#eaf4eb] text-[#4d805d]' : 'bg-[#f2f2ef] text-[#869087]'}`}>{drink.is_available ? 'Available' : 'Hidden'}</span>{drink.show_on_homepage && <span className="rounded-full bg-[#f8f0da] px-2 py-0.5 text-[9px] font-medium text-[#92733c]">Homepage</span>}</div><p className="mt-1 line-clamp-2 text-[11px] text-[#89978e]">{drink.category}{drink.description ? ` · ${drink.description}` : ''}</p></div>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#edf0ea] pt-3"><p className="text-xs font-semibold text-[#506c59]">{drink.has_sizes && drink.large_price_ugx != null ? `Standard ${currency(drink.price_ugx)} · Large ${currency(drink.large_price_ugx)}` : currency(drink.price_ugx)}</p><div className="flex shrink-0 items-center gap-1"><button type="button" onClick={() => availabilityMutation.mutate({ id: drink.id, available: !drink.is_available })} title={drink.is_available ? 'Hide from storefront' : 'Show from storefront'} aria-label={drink.is_available ? 'Hide drink' : 'Show drink'} className="grid size-10 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]">{drink.is_available ? <Check size={15} /> : <X size={15} />}</button><button type="button" onClick={() => startEdit(drink)} title={`Edit ${drink.name}`} aria-label={`Edit ${drink.name}`} className="grid size-10 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]"><Pencil size={16} /></button><button type="button" onClick={() => setDrinkToDelete(drink)} title={`Remove ${drink.name}`} aria-label={`Remove ${drink.name}`} className="grid size-10 place-items-center rounded-full text-[#a18a83] transition hover:bg-[#fff0ec] hover:text-[#a44f3b]"><Trash2 size={15} /></button></div></div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#edf0ea] pt-3"><p className="text-xs font-semibold text-[#506c59]">{drink.packaging_options?.length ? drink.packaging_options.map((option) => `${option.name} ${currency(option.price_ugx)}`).join(' · ') : drink.has_sizes && drink.large_price_ugx != null ? `Standard ${currency(drink.price_ugx)} · Large ${currency(drink.large_price_ugx)}` : currency(drink.price_ugx)}</p><div className="flex shrink-0 items-center gap-1"><button type="button" onClick={() => availabilityMutation.mutate({ id: drink.id, available: !drink.is_available })} title={drink.is_available ? 'Hide from storefront' : 'Show from storefront'} aria-label={drink.is_available ? 'Hide drink' : 'Show drink'} className="grid size-10 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]">{drink.is_available ? <Check size={15} /> : <X size={15} />}</button><button type="button" onClick={() => startEdit(drink)} title={`Edit ${drink.name}`} aria-label={`Edit ${drink.name}`} className="grid size-10 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]"><Pencil size={16} /></button><button type="button" onClick={() => setDrinkToDelete(drink)} title={`Remove ${drink.name}`} aria-label={`Remove ${drink.name}`} className="grid size-10 place-items-center rounded-full text-[#a18a83] transition hover:bg-[#fff0ec] hover:text-[#a44f3b]"><Trash2 size={15} /></button></div></div>
               </article>)}
             </div>}
         </section>

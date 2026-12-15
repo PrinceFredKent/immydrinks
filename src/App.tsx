@@ -104,7 +104,7 @@ function FeaturedBanner({ featuredDrinks, isStoreOpen, sizeSelections, onOpenDet
                 {drink ? <>Fresh pick: <span className="text-[#df7b16]">{drink.name}</span></> : <>A little sip of <span className="text-[#df7b16]">something good.</span></>}
               </h1>
               <p className="mt-3 max-w-sm text-xs leading-5 text-[#61776c] sm:mt-4 sm:text-base sm:leading-6">{drink?.description || 'Fresh pours, feel-good blends, and your everyday favourites — delivered to your door.'}</p>
-              {drink ? <m.button whileTap={{ scale: 0.96 }} type="button" disabled={!isStoreOpen} title={!isStoreOpen ? 'Ordering is unavailable while the store is closed.' : undefined} onClick={() => drink.flavors?.length ? onOpenDetails(drink) : onQuickAdd(drink)} data-size={sizeSelections[drink.id] ?? 'standard'} className={`mt-4 inline-flex items-center gap-2 rounded-full py-2.5 pl-4 pr-2.5 text-xs font-medium shadow-[0_8px_20px_rgba(23,107,80,.18)] transition sm:mt-5 sm:gap-3 sm:py-3 sm:pl-5 sm:pr-3 sm:text-sm ${isStoreOpen ? 'bg-[#176b3a] text-white hover:-translate-y-0.5 hover:bg-[#12542e]' : 'cursor-not-allowed bg-[#dfe5df] text-[#78877b] shadow-none'}`}>{isStoreOpen ? drink.flavors?.length ? 'Choose a flavor' : 'Add to bag' : 'Store is closed'} <span className={`grid size-7 place-items-center rounded-full ${isStoreOpen ? 'bg-white/15' : 'bg-black/5'}`}><ArrowRight size={15} /></span></m.button>
+              {drink ? <m.button whileTap={{ scale: 0.96 }} type="button" disabled={!isStoreOpen} title={!isStoreOpen ? 'Ordering is unavailable while the store is closed.' : undefined} onClick={() => (drink.flavors?.length || drink.packaging_options?.length) ? onOpenDetails(drink) : onQuickAdd(drink)} data-size={sizeSelections[drink.id] ?? 'standard'} className={`mt-4 inline-flex items-center gap-2 rounded-full py-2.5 pl-4 pr-2.5 text-xs font-medium shadow-[0_8px_20px_rgba(23,107,80,.18)] transition sm:mt-5 sm:gap-3 sm:py-3 sm:pl-5 sm:pr-3 sm:text-sm ${isStoreOpen ? 'bg-[#176b3a] text-white hover:-translate-y-0.5 hover:bg-[#12542e]' : 'cursor-not-allowed bg-[#dfe5df] text-[#78877b] shadow-none'}`}>{isStoreOpen ? (drink.flavors?.length && drink.packaging_options?.length) ? 'Choose options' : drink.flavors?.length ? 'Choose a flavor' : drink.packaging_options?.length ? 'Choose bottle' : 'Add to bag' : 'Store is closed'} <span className={`grid size-7 place-items-center rounded-full ${isStoreOpen ? 'bg-white/15' : 'bg-black/5'}`}><ArrowRight size={15} /></span></m.button>
                 : <a href="#menu" className="mt-6 inline-flex items-center gap-3 rounded-full bg-[#176b3a] py-3 pl-5 pr-3 text-sm font-medium text-white shadow-[0_8px_20px_rgba(23,107,80,.18)] transition hover:-translate-y-0.5 hover:bg-[#12542e]">Explore the menu <span className="grid size-7 place-items-center rounded-full bg-white/15"><ArrowRight size={15} /></span></a>}
             </div>
           </div>
@@ -140,6 +140,8 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   const [detailSize, setDetailSize] = useState<DrinkSize>('standard')
   const [flavorSelections, setFlavorSelections] = useState<Record<number, string>>({})
   const [detailFlavor, setDetailFlavor] = useState('')
+  const [packagingSelections, setPackagingSelections] = useState<Record<number, string>>({})
+  const [detailPackaging, setDetailPackaging] = useState('')
   const [detailQuantity, setDetailQuantity] = useState(1)
   const [detailScrolled, setDetailScrolled] = useState(false)
   const [detailHeaderPinned, setDetailHeaderPinned] = useState(false)
@@ -148,6 +150,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   const detailsHeroRef = useRef<HTMLDivElement>(null)
   const addButtonContentRef = useRef<HTMLSpanElement>(null)
   const flavorOptionsRef = useRef<HTMLFieldSetElement>(null)
+  const packagingOptionsRef = useRef<HTMLFieldSetElement>(null)
   const [favoriteIds, setFavoriteIds] = useState<number[]>([])
   const [favoriteUserId, setFavoriteUserId] = useState<string | null>(null)
   const [favoritesReady, setFavoritesReady] = useState(() => !supabase)
@@ -162,6 +165,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   const isStoreOpen = useStoreOpenNow(storeSettings?.weekly_hours)
   const nextStoreOpening = getNextStoreOpening(storeSettings?.weekly_hours)
   const needsFlavorSelection = Boolean(selectedDrink?.flavors?.length && !detailFlavor)
+  const needsPackagingSelection = Boolean(selectedDrink?.packaging_options?.length && !detailPackaging)
   const shuffledDrinks = useMemo(() => [...drinks].sort((a, b) => drinkShuffleHash(shuffleSeed, a.id) - drinkShuffleHash(shuffleSeed, b.id)), [drinks, shuffleSeed])
   const drinkPosition = useMemo(() => new Map<number, number>(shuffledDrinks.map((drink, index): [number, number] => [drink.id, index])), [shuffledDrinks])
   const featuredDrinks = useMemo(() => shuffledDrinks.filter((drink) => drink.show_on_homepage), [shuffledDrinks])
@@ -242,7 +246,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   const cartCount = cartLines.reduce((total, line) => total + line.quantity, 0)
   const cartTotal = cartLines.reduce((total, line) => {
     const drink = drinks.find((item) => item.id === line.drinkId)
-    return total + (drink ? getDrinkPrice(drink, line.size ?? (drink.has_sizes ? 'standard' : null)) * line.quantity : 0)
+    return total + (drink ? getDrinkPrice(drink, line.size ?? (drink.has_sizes ? 'standard' : null), line.packaging ?? null) * line.quantity : 0)
   }, 0)
   const relatedDrinks = selectedDrink
     ? [...drinks.filter((drink) => drink.id !== selectedDrink.id && drink.category === selectedDrink.category), ...drinks.filter((drink) => drink.id !== selectedDrink.id && drink.category !== selectedDrink.category)].slice(0, 6)
@@ -252,7 +256,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
     if (!detailScrolled) return
     const contentWidth = addButtonContentRef.current?.getBoundingClientRect().width ?? 0
     if (contentWidth) setCompactButtonWidth(Math.min(Math.ceil(contentWidth + 40), window.innerWidth - 40))
-  }, [detailFlavor, detailQuantity, detailScrolled, detailSize, selectedDrink?.id])
+  }, [detailFlavor, detailPackaging, detailQuantity, detailScrolled, detailSize, selectedDrink?.id])
 
   function openDrinkDetails(drink: Drink) {
     if (detailsScrollRef.current) detailsScrollRef.current.scrollTop = 0
@@ -262,6 +266,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
     setDetailHeaderPinned(false)
     setDetailSize(sizeSelections[drink.id] ?? 'standard')
     setDetailFlavor(flavorSelections[drink.id] ?? '')
+    setDetailPackaging(packagingSelections[drink.id] ?? '')
     setDetailQuantity(1)
   }
 
@@ -271,9 +276,13 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
       flavorOptionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
+    if (selectedDrink.packaging_options?.length && !detailPackaging) {
+      packagingOptionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
     hapticSuccess()
     for (let index = 0; index < detailQuantity; index += 1) {
-      addToCart(selectedDrink.id, selectedDrink.has_sizes ? detailSize : null, detailFlavor || null)
+      addToCart(selectedDrink.id, selectedDrink.has_sizes ? detailSize : null, detailFlavor || null, detailPackaging || null)
     }
     window.history.pushState({}, '', '/cart')
     window.dispatchEvent(new PopStateEvent('popstate'))
@@ -379,9 +388,12 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
               {visibleDrinks.map((drink, index) => {
                 const selectedSize = sizeSelections[drink.id] ?? 'standard'
                 const selectedFlavor = flavorSelections[drink.id] ?? ''
-                const imagePath = getDrinkImagePath(drink, selectedFlavor)
+                const selectedPackaging = packagingSelections[drink.id] ?? ''
+                const hasPackaging = Boolean(drink.packaging_options?.length)
+                const needsOptionsModal = Boolean(drink.flavors?.length || hasPackaging)
+                const imagePath = getDrinkImagePath(drink, selectedFlavor, drink.has_sizes ? selectedSize : null, selectedPackaging || null)
                 const count = cartLines.filter((line) => line.drinkId === drink.id).reduce((sum, line) => sum + line.quantity, 0)
-                const selectedCount = cartLines.find((line) => line.drinkId === drink.id && (line.size ?? (drink.has_sizes ? 'standard' : null)) === (drink.has_sizes ? selectedSize : null) && (line.flavor ?? '') === selectedFlavor)?.quantity ?? 0
+                const selectedCount = cartLines.find((line) => line.drinkId === drink.id && (line.size ?? (drink.has_sizes ? 'standard' : null)) === (drink.has_sizes ? selectedSize : null) && (line.flavor ?? '') === selectedFlavor && (line.packaging ?? '') === selectedPackaging)?.quantity ?? 0
                 return <m.article
                   key={drink.id}
                   initial={{ opacity: 0, y: 18, scale: 0.98 }}
@@ -395,7 +407,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                     <button type="button" onClick={() => openDrinkDetails(drink)} className="absolute inset-0 z-0" aria-label={`View ${drink.name} details`} />
                     {drink.tag && <span className="pointer-events-none absolute left-2.5 top-2.5 z-[1] rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-semibold text-[#397956] shadow-sm backdrop-blur">{drink.tag}</span>}
                     <m.button whileTap={{ scale: 0.85 }} type="button" disabled={!favoritesReady || savingFavoriteId !== null} onClick={() => void toggleFavorite(drink.id)} aria-label={favoriteIds.includes(drink.id) ? `Remove ${drink.name} from favorites` : `Add ${drink.name} to favorites`} aria-pressed={favoriteIds.includes(drink.id)} title={favoriteIds.includes(drink.id) ? 'Remove from favorites' : 'Add to favorites'} className={`absolute right-2.5 top-2.5 z-10 grid size-9 place-items-center rounded-full shadow-md transition disabled:cursor-wait disabled:opacity-70 ${favoriteIds.includes(drink.id) ? 'bg-[#fff7f2] text-[#c94d55]' : 'bg-white/95 text-[#526b5b] hover:text-[#c94d55]'}`}><Heart size={17} fill={favoriteIds.includes(drink.id) ? 'currentColor' : 'none'} /></m.button>
-                    {!drink.flavors?.length && selectedCount > 0 ? (
+                    {!needsOptionsModal && selectedCount > 0 ? (
                       <m.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="absolute bottom-2.5 right-2.5 z-10 inline-flex h-9 items-center gap-1 rounded-full bg-[#176b3a] px-1 text-white shadow-md">
                         <m.button
                           whileTap={{ scale: 0.88 }}
@@ -427,22 +439,23 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                       </m.div>
                     ) : (
                       <m.button whileTap={{ scale: 0.88 }} type="button" disabled={!isStoreOpen} title={!isStoreOpen ? 'Ordering is unavailable while the store is closed.' : undefined} onClick={() => {
-                        if (drink.flavors?.length) openDrinkDetails(drink)
+                        if (needsOptionsModal) openDrinkDetails(drink)
                         else {
                           hapticSuccess()
                           addToCart(drink.id, drink.has_sizes ? selectedSize : null)
                         }
-                      }} className="absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full bg-white text-[#176b3a] shadow-md transition hover:bg-[#176b3a] hover:text-white disabled:cursor-not-allowed disabled:bg-[#e1e6e1] disabled:text-[#8b978c] disabled:shadow-none disabled:hover:bg-[#e1e6e1]" aria-label={isStoreOpen ? drink.flavors?.length ? `Choose a flavor of ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag` : 'Ordering unavailable while the store is closed'}><Plus size={18} /></m.button>
+                      }} className="absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full bg-white text-[#176b3a] shadow-md transition hover:bg-[#176b3a] hover:text-white disabled:cursor-not-allowed disabled:bg-[#e1e6e1] disabled:text-[#8b978c] disabled:shadow-none disabled:hover:bg-[#e1e6e1]" aria-label={isStoreOpen ? drink.flavors?.length ? `Choose a flavor of ${drink.name}` : hasPackaging ? `Choose bottle option for ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag` : 'Ordering unavailable while the store is closed'}><Plus size={18} /></m.button>
                     )}
                   </div>
                   <div className="px-1 pb-1 pt-3">
                     <div className="flex items-start justify-between gap-2"><button type="button" onClick={() => openDrinkDetails(drink)} className="text-left font-heading text-sm font-semibold leading-5 text-[#2c4934] hover:text-[#176b3a] sm:text-base">{drink.name}</button>{count > 0 && <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#e7f2e9] text-[10px] font-semibold text-[#34765a]">{count}</span>}</div>
                     <p className="mt-1 line-clamp-1 text-[10px] text-[#87968e] sm:text-xs">{drink.description}</p>
                     {drink.flavors?.length > 0 && <div className="mt-2 flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label={`${drink.name} flavors`}>{drink.flavors.map((flavor) => <button key={flavor} type="button" onClick={() => { hapticTick(); setFlavorSelections((current) => ({ ...current, [drink.id]: flavor })) }} aria-pressed={selectedFlavor === flavor} className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-medium transition ${selectedFlavor === flavor ? 'bg-[#e8f2e8] text-[#236742]' : 'bg-[#f6f7f3] text-[#819188] hover:bg-[#edf3ee]'}`}>{flavor}</button>)}</div>}
+                    {hasPackaging && <div className="mt-1.5 flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label={`${drink.name} bottle options`}>{drink.packaging_options.map((option) => <button key={option.name} type="button" onClick={() => { hapticTick(); setPackagingSelections((current) => ({ ...current, [drink.id]: option.name })) }} aria-pressed={selectedPackaging === option.name} className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-medium transition ${selectedPackaging === option.name ? 'bg-[#e8f2e8] text-[#236742]' : 'bg-[#f6f7f3] text-[#819188] hover:bg-[#edf3ee]'}`}>{option.name}</button>)}</div>}
                     {drink.has_sizes && <div className="mt-2 flex gap-1.5" aria-label={`${drink.name} size`}>
                       {(['standard', 'large'] as const).map((size) => <button key={size} type="button" onClick={() => { hapticTick(); setSizeSelections((current) => ({ ...current, [drink.id]: size })) }} aria-pressed={selectedSize === size} className={`rounded-full px-2.5 py-1 text-[10px] font-medium capitalize transition ${selectedSize === size ? 'bg-[#e8f2e8] text-[#236742]' : 'bg-[#f6f7f3] text-[#819188] hover:bg-[#edf3ee]'}`}>{size}</button>)}
                     </div>}
-                    <div className="mt-3 flex items-center justify-between"><span className="text-xs font-semibold text-[#314c35] sm:text-sm">{formatPrice(getDrinkPrice(drink, drink.has_sizes ? selectedSize : null))}</span><span className="hidden text-[10px] text-[#a2ada6] sm:inline">{drink.category}{count > 0 ? ` · ${count} in bag` : ''}</span></div>
+                    <div className="mt-3 flex items-center justify-between"><span className="text-xs font-semibold text-[#314c35] sm:text-sm">{formatPrice(getDrinkPrice(drink, drink.has_sizes ? selectedSize : null, selectedPackaging || null))}</span><span className="hidden text-[10px] text-[#a2ada6] sm:inline">{drink.category}{count > 0 ? ` · ${count} in bag` : ''}</span></div>
                   </div>
                 </m.article>
               })}
@@ -528,7 +541,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
               setDetailHeaderPinned((current) => current === pinned ? current : pinned)
             }} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+104px)]">
               <div ref={detailsHeroRef} className="relative h-[64dvh] min-h-[280px] max-h-[600px] w-full shrink-0 overflow-hidden bg-[#203a2b] sm:h-[52dvh] sm:max-h-[520px] md:h-[310px] md:min-h-0">
-                {getDrinkImagePath(selectedDrink, detailFlavor) ? <DrinkImage path={getDrinkImagePath(selectedDrink, detailFlavor)!} alt={detailFlavor ? `${selectedDrink.name}, ${detailFlavor} flavor` : selectedDrink.name} loading="eager" fetchPriority="high" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-7xl">🥤</div>}
+                {getDrinkImagePath(selectedDrink, detailFlavor, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null) ? <DrinkImage path={getDrinkImagePath(selectedDrink, detailFlavor, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null)!} alt={detailFlavor ? `${selectedDrink.name}, ${detailFlavor} flavor` : selectedDrink.name} loading="eager" fetchPriority="high" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-7xl">🥤</div>}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/5 to-black/10" />
                 <button type="button" onClick={closeDrinkDetails} aria-label="Close details" className="absolute right-4 top-4 z-10 grid size-10 place-items-center rounded-full bg-white/90 text-[#40574a] shadow-sm transition-transform hover:rotate-90"><X size={18} /></button>
                 {selectedDrink.tag && <span className="absolute bottom-[76px] left-4 z-10 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-[#397956] shadow-sm">{selectedDrink.tag}</span>}
@@ -538,7 +551,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                 </div>
               </div>
               <div className={`sticky top-0 z-20 -mt-[72px] flex h-[72px] shrink-0 items-center gap-3 bg-[#203a2b] pl-3 pr-16 transition-opacity duration-200 ${detailHeaderPinned ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
-                {getDrinkImagePath(selectedDrink, detailFlavor) ? <DrinkImage path={getDrinkImagePath(selectedDrink, detailFlavor)!} alt="" className="size-[60px] shrink-0 rounded-xl object-cover" /> : <span className="grid size-[60px] shrink-0 place-items-center rounded-xl bg-[#294737] text-3xl">🥤</span>}
+                {getDrinkImagePath(selectedDrink, detailFlavor, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null) ? <DrinkImage path={getDrinkImagePath(selectedDrink, detailFlavor, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null)!} alt="" className="size-[60px] shrink-0 rounded-xl object-cover" /> : <span className="grid size-[60px] shrink-0 place-items-center rounded-xl bg-[#294737] text-3xl">🥤</span>}
                 <div className="min-w-0"><p className="truncate text-[9px] font-semibold uppercase tracking-[.14em] text-white/70">{selectedDrink.category}</p><p className="truncate font-heading text-sm font-semibold text-white">{selectedDrink.name}</p></div>
                 <button type="button" onClick={closeDrinkDetails} aria-label="Close details" className="absolute right-3 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-[#152a1e] text-white shadow-sm"><X size={18} /></button>
               </div>
@@ -549,14 +562,16 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
 
               {selectedDrink.flavors?.length > 0 && <fieldset ref={flavorOptionsRef} aria-describedby={!detailFlavor ? 'flavor-selection-hint' : undefined} className="mt-4 scroll-mt-24"><legend className="mb-2 text-xs font-semibold text-[#40574a]">Choose a flavor</legend><div className="flex flex-wrap gap-2">{selectedDrink.flavors.map((flavor) => <button key={flavor} type="button" onClick={() => { hapticTick(); setDetailFlavor(flavor); setFlavorSelections((current) => ({ ...current, [selectedDrink.id]: flavor })) }} aria-pressed={detailFlavor === flavor} className={`rounded-full border px-3.5 py-2 text-xs font-medium transition ${detailFlavor === flavor ? 'border-[#438666] bg-[#e6f2e7] font-semibold text-[#205b39] shadow-sm' : 'border-[#e5e9e2] bg-white text-[#62766b] hover:bg-[#f7faf6]'}`}>{flavor}</button>)}</div>{!detailFlavor && <p id="flavor-selection-hint" className="mt-2 text-[11px] font-medium text-[#71857a]">Select one flavor before adding this drink to your bag.</p>}</fieldset>}
 
+              {selectedDrink.packaging_options?.length > 0 && <fieldset ref={packagingOptionsRef} aria-describedby={!detailPackaging ? 'packaging-selection-hint' : undefined} className="mt-4 scroll-mt-24"><legend className="mb-2 text-xs font-semibold text-[#40574a]">{selectedDrink.category === 'Mineral water' ? 'Choose litre / volume' : 'Choose bottle / packaging'}</legend><div className="grid grid-cols-2 items-center gap-2.5">{selectedDrink.packaging_options.map((option) => <button key={option.name} type="button" onClick={() => { hapticTick(); setDetailPackaging(option.name); setPackagingSelections((current) => ({ ...current, [selectedDrink.id]: option.name })) }} aria-pressed={detailPackaging === option.name} className={`flex items-center justify-between gap-2 rounded-2xl border px-4 text-left transition ${detailPackaging === option.name ? 'min-h-[68px] border-2 border-[#438666] bg-[#e6f2e7] text-[#205b39] shadow-[0_5px_16px_rgba(36,99,59,.14)] ring-2 ring-[#80aa89]/20' : 'min-h-[54px] border-[#e5e9e2] bg-white text-[#718078] hover:bg-[#f7faf6]'}`}><span><span className={`block ${detailPackaging === option.name ? 'text-sm font-bold' : 'text-xs font-medium'}`}>{option.name}</span>{detailPackaging === option.name && <span className="mt-0.5 block text-[10px] font-semibold text-[#438666]">Selected</span>}</span><span className={`shrink-0 font-semibold ${detailPackaging === option.name ? 'text-sm' : 'text-xs'}`}>{formatPrice(option.price_ugx)}</span></button>)}</div>{!detailPackaging && <p id="packaging-selection-hint" className="mt-2 text-[11px] font-medium text-[#71857a]">{selectedDrink.category === 'Mineral water' ? 'Select a litre option before adding this water to your bag.' : 'Select a bottle option before adding this drink to your bag.'}</p>}</fieldset>}
+
               <div className="mt-4 flex items-center justify-between"><span className="text-xs font-semibold text-[#40574a]">Quantity</span><div className="flex items-center gap-3 rounded-full border border-[#dce6dc] bg-white p-1"><m.button whileTap={{ scale: 0.88 }} type="button" aria-label="Decrease quantity" disabled={detailQuantity <= 1} onClick={() => { hapticTick(); setDetailQuantity((quantity) => Math.max(1, quantity - 1)) }} className="grid size-9 place-items-center rounded-full bg-[#f2f6f1] text-[#42634f] disabled:cursor-not-allowed disabled:opacity-40"><Minus size={15} /></m.button><output aria-live="polite" className="min-w-5 text-center text-sm font-semibold text-[#26352a]">{detailQuantity}</output><m.button whileTap={{ scale: 0.88 }} type="button" aria-label="Increase quantity" onClick={() => { hapticTick(); setDetailQuantity((quantity) => quantity + 1) }} className="grid size-9 place-items-center rounded-full bg-[#e7f1e8] text-[#176b3a]"><Plus size={15} /></m.button></div></div>
 
               {relatedDrinks.length > 0 && <section className="mt-6 border-t border-[#e7ebe3] pt-4"><div className="mb-3 flex items-end justify-between gap-2"><div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#83a18d]">You may also like</p><h3 className="mt-1 font-heading text-base font-semibold text-[#314c35]">Related drinks</h3></div><span className="text-[10px] text-[#9aa69e]">Tap to view</span></div><div className="grid grid-cols-2 gap-3">{relatedDrinks.map((drink) => <button key={drink.id} type="button" onClick={() => openDrinkDetails(drink)} className="min-w-0 text-left"><span className={`block aspect-[1.45] overflow-hidden rounded-xl ${drink.color}`}>{drink.image_path && <DrinkImage path={drink.image_path} alt="" className="h-full w-full object-cover" />}</span><span className="mt-1.5 block truncate text-xs font-semibold text-[#314c35]">{drink.name}</span><span className="mt-0.5 block text-[10px] text-[#71857a]">From {formatPrice(drink.price_ugx)}</span></button>)}</div></section>}
               </div>
             </div>
             <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-5 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
-              <m.button whileTap={{ scale: 0.97 }} type="button" disabled={!isStoreOpen || needsFlavorSelection} aria-label={!isStoreOpen ? 'Ordering unavailable while the store is closed' : needsFlavorSelection ? `Choose a flavor for ${selectedDrink.name} above before adding it to your bag` : `Add ${detailQuantity} ${selectedDrink.name} to bag for ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}`} title={!isStoreOpen ? 'Ordering is unavailable while the store is closed.' : needsFlavorSelection ? 'Select a flavor above, then add this drink to your bag.' : undefined} onClick={addDetailsToBag} style={detailScrolled && compactButtonWidth ? { width: `${compactButtonWidth}px` } : undefined} className={`pointer-events-auto flex h-12 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full px-5 text-sm font-semibold shadow-[0_10px_28px_rgba(20,70,42,.32)] transition-[width,padding,transform] duration-300 ease-out disabled:cursor-not-allowed disabled:bg-[#a8b9aa] disabled:text-[#536454] disabled:shadow-none ${!isStoreOpen || needsFlavorSelection ? 'bg-[#a8b9aa] text-[#536454]' : 'bg-[#176b3a] text-white hover:bg-[#12542e]'} ${detailScrolled && compactButtonWidth ? '' : 'w-full'}`}>
-                <span ref={addButtonContentRef} className="inline-flex w-max items-center gap-2"><ShoppingBag size={17} />{!isStoreOpen ? 'Store is closed' : selectedDrink.flavors?.length && !detailFlavor ? 'Choose a flavor above' : `Add ${detailQuantity} · ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null) * detailQuantity)}`}</span>
+              <m.button whileTap={{ scale: 0.97 }} type="button" disabled={!isStoreOpen || needsFlavorSelection || needsPackagingSelection} aria-label={!isStoreOpen ? 'Ordering unavailable while the store is closed' : needsFlavorSelection ? `Choose a flavor for ${selectedDrink.name} above before adding it to your bag` : needsPackagingSelection ? `Choose a bottle option for ${selectedDrink.name} above before adding it to your bag` : `Add ${detailQuantity} ${selectedDrink.name} to bag for ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null) * detailQuantity)}`} title={!isStoreOpen ? 'Ordering is unavailable while the store is closed.' : needsFlavorSelection ? 'Select a flavor above, then add this drink to your bag.' : needsPackagingSelection ? 'Select a bottle option above, then add this drink to your bag.' : undefined} onClick={addDetailsToBag} style={detailScrolled && compactButtonWidth ? { width: `${compactButtonWidth}px` } : undefined} className={`pointer-events-auto flex h-12 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full px-5 text-sm font-semibold shadow-[0_10px_28px_rgba(20,70,42,.32)] transition-[width,padding,transform] duration-300 ease-out disabled:cursor-not-allowed disabled:bg-[#a8b9aa] disabled:text-[#536454] disabled:shadow-none ${!isStoreOpen || needsFlavorSelection || needsPackagingSelection ? 'bg-[#a8b9aa] text-[#536454]' : 'bg-[#176b3a] text-white hover:bg-[#12542e]'} ${detailScrolled && compactButtonWidth ? '' : 'w-full'}`}>
+                <span ref={addButtonContentRef} className="inline-flex w-max items-center gap-2"><ShoppingBag size={17} />{!isStoreOpen ? 'Store is closed' : needsFlavorSelection ? 'Choose a flavor above' : needsPackagingSelection ? 'Choose bottle above' : `Add ${detailQuantity} · ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null) * detailQuantity)}`}</span>
               </m.button>
             </div>
               </m.section>
