@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AnimatePresence, m } from 'motion/react'
+import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
   ArrowDownUp,
   ArrowRight,
@@ -45,14 +45,22 @@ type FeaturedBannerProps = {
 }
 
 function FeaturedBanner({ featuredDrinks, isStoreOpen, sizeSelections, onOpenDetails, onQuickAdd }: FeaturedBannerProps) {
+  const shouldReduceMotion = useReducedMotion()
   const featuredSignature = featuredDrinks.map((drink) => drink.id).join(':')
   const bannerSlides = featuredDrinks.length ? featuredDrinks : [null]
   const [featuredIndex, setFeaturedIndex] = useState(0)
   const [previousFeaturedIndex, setPreviousFeaturedIndex] = useState<number | null>(null)
   const [slideDirection, setSlideDirection] = useState<1 | -1>(1)
+  const [bannerImageDrink, setBannerImageDrink] = useState<Drink | null>(() => featuredDrinks[0] ?? null)
   const activeBannerIndex = featuredIndex % bannerSlides.length
   const featuredDrink = featuredDrinks.length ? featuredDrinks[activeBannerIndex] : undefined
   const featuredImagePath = featuredDrink?.banner_image_path ?? featuredDrink?.image_path ?? null
+  const bannerImagePath = bannerImageDrink?.banner_image_path ?? bannerImageDrink?.image_path ?? null
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setBannerImageDrink(featuredDrink ?? null), shouldReduceMotion ? 0 : 650)
+    return () => window.clearTimeout(timer)
+  }, [featuredDrink, featuredImagePath, shouldReduceMotion])
 
   useEffect(() => {
     if (featuredDrinks.length < 2) return
@@ -103,7 +111,18 @@ function FeaturedBanner({ featuredDrinks, isStoreOpen, sizeSelections, onOpenDet
         })}
       </div>
       <div className="pointer-events-none absolute bottom-[-3%] right-0 z-[1] h-[86%] w-[80%] sm:bottom-auto sm:right-0 sm:top-[-22px] sm:h-[calc(100%+34px)] sm:w-[56%] lg:top-[-38px] lg:h-[calc(100%+52px)] lg:w-[56%]">
-        {featuredImagePath ? <DrinkImage path={featuredImagePath} alt={featuredDrink?.name ?? ''} loading="eager" fetchPriority="high" className="h-full w-full origin-right scale-110 object-contain object-right drop-shadow-[0_22px_22px_rgba(44,74,53,.26)] sm:scale-125" /> : <div className="grid h-full w-full place-items-center text-[112px] drop-shadow-[0_18px_18px_rgba(60,86,61,.16)]" aria-hidden="true">🥤🍊</div>}
+        <AnimatePresence mode="sync">
+          <m.div
+            key={`${bannerImageDrink?.id ?? 'empty'}:${bannerImagePath ?? 'fallback'}`}
+            initial={shouldReduceMotion ? false : { x: '10%', opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { x: '-8%', opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0 : 0.72, ease: [0.22, 1, 0.36, 1] }}
+            className="absolute inset-0"
+          >
+            {bannerImagePath ? <DrinkImage path={bannerImagePath} alt={bannerImageDrink?.name ?? ''} loading="eager" fetchPriority={bannerImageDrink?.id === featuredDrinks[0]?.id ? 'high' : 'auto'} className="h-full w-full origin-right scale-110 object-contain object-right drop-shadow-[0_22px_22px_rgba(44,74,53,.26)] sm:scale-125" /> : <div className="grid h-full w-full place-items-center text-[112px] drop-shadow-[0_18px_18px_rgba(60,86,61,.16)]" aria-hidden="true">🥤🍊</div>}
+          </m.div>
+        </AnimatePresence>
       </div>
       {featuredDrinks.length > 1 && <div aria-label="Featured drinks" className="absolute bottom-3 left-5 z-20 flex items-center gap-1.5 sm:bottom-4 sm:left-10">{featuredDrinks.map((drink, index) => <button key={drink.id} type="button" aria-label={`Show ${drink.name} in banner`} aria-pressed={index === activeBannerIndex} onClick={() => showFeaturedDrink(index)} className={`h-1.5 rounded-full transition-all duration-300 ${index === activeBannerIndex ? 'w-5 bg-[#176b3a]' : 'w-1.5 bg-[#8eaa96] hover:bg-[#176b3a]'}`} />)}</div>}
     </section>

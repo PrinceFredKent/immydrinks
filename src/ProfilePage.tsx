@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, MapPin, ShieldCheck, UserRound } from 'lucide-react'
 import FloatingNav from '@/components/FloatingNav'
 import { supabase } from '@/lib/supabase'
+import StreetSelector from '@/components/StreetSelector'
 
 type Profile = {
   id: string
@@ -148,7 +149,7 @@ export default function ProfilePage() {
 
                   <section className="rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-7">
                     <div className="mb-5 flex items-center gap-3"><span className="grid size-10 place-items-center rounded-2xl bg-[#e7f1e8] text-[#438666]"><MapPin size={18} /></span><div><h2 className="font-heading text-base font-semibold text-[#314c35]">Delivery address</h2><p className="mt-0.5 text-xs text-[#89978e]">Optional for now. Add it to speed up checkout.</p></div></div>
-                    <fieldset><legend className="mb-2 text-xs font-medium text-[#5d7165]">Street</legend><div className="grid grid-cols-2 gap-2">{(['Nasser Road', 'Nkrumah'] as const).map((street) => <button key={street} type="button" onClick={() => setNeighborhood((neighborhood ?? profile.neighborhood) === street ? '' : street)} aria-pressed={(neighborhood ?? profile.neighborhood) === street} className={`h-11 rounded-xl border px-3 text-sm font-medium transition ${(neighborhood ?? profile.neighborhood) === street ? 'border-[#8ab39a] bg-[#f4f8f1] text-[#286849]' : 'border-[#e9ece5] text-[#62766b] hover:bg-[#f8faf7]'}`}>{street}</button>)}</div></fieldset>
+                    <fieldset><legend className="mb-2 text-xs font-medium text-[#5d7165]">Street</legend><StreetSelector value={neighborhood ?? profile.neighborhood} onChange={setNeighborhood} /></fieldset>
                     <div className="mt-4 grid grid-cols-3 gap-2.5"><label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#5d7165]">Building<input maxLength={160} value={building ?? profile.building} onChange={(event) => setBuilding(event.target.value)} placeholder="Building" className={inputClass + ' min-w-0 px-2'} /></label><label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#5d7165]">Floor<input maxLength={40} value={floor ?? profile.floor} onChange={(event) => setFloor(event.target.value)} placeholder="Floor" className={inputClass + ' min-w-0 px-2'} /></label><label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#5d7165]">Room<input maxLength={40} value={room ?? profile.room} onChange={(event) => setRoom(event.target.value)} placeholder="Room no." className={inputClass + ' min-w-0 px-2'} /></label></div>
                   </section>
 

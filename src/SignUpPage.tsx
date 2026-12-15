@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Lock, MapPin, Smartphone, UserRound } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import StreetSelector from '@/components/StreetSelector'
 
 const inputClass = 'h-10 w-full rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-sm text-[#314c35] outline-none transition placeholder:text-[#a3aea7] focus:border-[#83a98c] focus:ring-2 focus:ring-[#83a98c]/15'
 const labelClass = 'grid min-w-0 gap-1 text-xs font-medium text-[#5d7165]'
@@ -592,19 +593,7 @@ export default function SignUpPage() {
                       <div className="mt-3 grid gap-2.5 border-t border-[#e9ece5] pt-3">
                         <fieldset>
                           <legend className="mb-1.5 text-xs font-medium text-[#5d7165]">Street{requiredMark}</legend>
-                          <div className="grid grid-cols-2 gap-2">
-                            {(['Nasser Road', 'Nkrumah'] as const).map((street) => (
-                              <button
-                                key={street}
-                                type="button"
-                                onClick={() => setNeighborhood(street)}
-                                aria-pressed={neighborhood === street}
-                                className={`h-9 rounded-xl border px-3 text-xs font-medium transition ${neighborhood === street ? 'border-[#8ab39a] bg-[#f4f8f1] text-[#286849]' : 'border-[#e9ece5] bg-[#fffefa] text-[#62766b] hover:bg-[#f7f8f4]'}`}
-                              >
-                                {street}
-                              </button>
-                            ))}
-                          </div>
+                          <StreetSelector value={neighborhood} onChange={setNeighborhood} />
                         </fieldset>
                         <div className="grid grid-cols-1 min-[520px]:grid-cols-3 gap-2">
                           <label className={labelClass}>
