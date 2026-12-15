@@ -107,10 +107,17 @@ function AdminCatalogPageContent() {
   const [drinkToDelete, setDrinkToDelete] = useState<Drink | null>(null)
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
   const imagePreviewUrlRef = useRef<string | null>(null)
+  const formRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => () => {
     if (imagePreviewUrlRef.current) URL.revokeObjectURL(imagePreviewUrlRef.current)
   }, [])
+
+  useEffect(() => {
+    if (!formOpen) return
+    const frame = window.requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    return () => window.cancelAnimationFrame(frame)
+  }, [editingId, formOpen])
 
   function clearImagePreview() {
     if (imagePreviewUrlRef.current) URL.revokeObjectURL(imagePreviewUrlRef.current)
@@ -243,9 +250,9 @@ function AdminCatalogPageContent() {
           <div className="min-w-0 rounded-2xl border border-[#e9ece5] bg-white p-2.5 sm:p-4"><p className="text-[10px] leading-4 text-[#87958c] sm:text-xs">Categories</p><p className="mt-1 text-xl font-semibold text-[#2c4934] sm:text-2xl">{drinkCategories.length}</p></div>
         </div>
 
-        {formOpen && <section className="mt-6 min-w-0 rounded-[26px] border border-[#dce8dd] bg-white p-5 shadow-[0_12px_36px_rgba(41,75,60,.07)] sm:p-7">
+        {formOpen && <section ref={formRef} tabIndex={-1} aria-labelledby="drink-form-title" className="mt-6 min-w-0 scroll-mt-5 rounded-[26px] border border-[#dce8dd] bg-white p-5 shadow-[0_12px_36px_rgba(41,75,60,.07)] focus:outline-none sm:p-7">
           <div className="mb-5 flex items-start justify-between gap-3">
-            <div><p className="text-xs font-medium uppercase tracking-[.14em] text-[#80a08b]">{editingId ? 'Edit item' : 'New item'}</p><h2 className="mt-1 font-heading text-xl font-semibold text-[#2c4934]">{editingId ? 'Update drink details' : 'Add to the menu'}</h2></div>
+            <div><p className="text-xs font-medium uppercase tracking-[.14em] text-[#80a08b]">{editingId ? 'Edit item' : 'New item'}</p><h2 id="drink-form-title" className="mt-1 font-heading text-xl font-semibold text-[#2c4934]">{editingId ? 'Update drink details' : 'Add to the menu'}</h2></div>
             <button type="button" onClick={() => { clearImagePreview(); setFormOpen(false); setNotice('') }} className="grid size-9 place-items-center rounded-full bg-[#f2f5f0] text-[#71857a] hover:bg-[#e8eee7]" aria-label="Close form"><X size={17} /></button>
           </div>
           <form onSubmit={submitDrink} className="grid min-w-0 gap-5 sm:grid-cols-2">
@@ -315,7 +322,7 @@ function AdminCatalogPageContent() {
                   <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#edf3eb] text-[#75a081]">{drink.image_path ? <DrinkImage path={drink.image_path} alt="" className="h-full w-full object-cover" /> : <ImageIcon size={19} />}</div>
                   <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-sm font-semibold text-[#314c35]">{drink.name}</h3><span className={`rounded-full px-2 py-0.5 text-[9px] font-medium ${drink.is_available ? 'bg-[#eaf4eb] text-[#4d805d]' : 'bg-[#f2f2ef] text-[#869087]'}`}>{drink.is_available ? 'Available' : 'Hidden'}</span>{drink.show_on_homepage && <span className="rounded-full bg-[#f8f0da] px-2 py-0.5 text-[9px] font-medium text-[#92733c]">Homepage</span>}</div><p className="mt-1 line-clamp-2 text-[11px] text-[#89978e]">{drink.category}{drink.description ? ` · ${drink.description}` : ''}</p></div>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#edf0ea] pt-3"><p className="text-xs font-semibold text-[#506c59]">{drink.has_sizes && drink.large_price_ugx != null ? `Standard ${currency(drink.price_ugx)} · Large ${currency(drink.large_price_ugx)}` : currency(drink.price_ugx)}</p><div className="flex shrink-0 items-center gap-1"><button onClick={() => availabilityMutation.mutate({ id: drink.id, available: !drink.is_available })} title={drink.is_available ? 'Hide from storefront' : 'Show from storefront'} aria-label={drink.is_available ? 'Hide drink' : 'Show drink'} className="grid size-8 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]">{drink.is_available ? <Check size={15} /> : <X size={15} />}</button><button onClick={() => startEdit(drink)} aria-label={`Edit ${drink.name}`} className="grid size-8 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]"><Pencil size={14} /></button><button onClick={() => setDrinkToDelete(drink)} aria-label={`Remove ${drink.name}`} className="grid size-8 place-items-center rounded-full text-[#a18a83] transition hover:bg-[#fff0ec] hover:text-[#a44f3b]"><Trash2 size={14} /></button></div></div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#edf0ea] pt-3"><p className="text-xs font-semibold text-[#506c59]">{drink.has_sizes && drink.large_price_ugx != null ? `Standard ${currency(drink.price_ugx)} · Large ${currency(drink.large_price_ugx)}` : currency(drink.price_ugx)}</p><div className="flex shrink-0 items-center gap-1"><button type="button" onClick={() => availabilityMutation.mutate({ id: drink.id, available: !drink.is_available })} title={drink.is_available ? 'Hide from storefront' : 'Show from storefront'} aria-label={drink.is_available ? 'Hide drink' : 'Show drink'} className="grid size-10 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]">{drink.is_available ? <Check size={15} /> : <X size={15} />}</button><button type="button" onClick={() => startEdit(drink)} title={`Edit ${drink.name}`} aria-label={`Edit ${drink.name}`} className="grid size-10 place-items-center rounded-full text-[#788b7e] transition hover:bg-[#eff4ee] hover:text-[#176b3a]"><Pencil size={16} /></button><button type="button" onClick={() => setDrinkToDelete(drink)} title={`Remove ${drink.name}`} aria-label={`Remove ${drink.name}`} className="grid size-10 place-items-center rounded-full text-[#a18a83] transition hover:bg-[#fff0ec] hover:text-[#a44f3b]"><Trash2 size={15} /></button></div></div>
               </article>)}
             </div>}
         </section>

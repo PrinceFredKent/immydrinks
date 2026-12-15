@@ -25,7 +25,7 @@ type AdminNotificationsContextValue = {
   pushEnabled: boolean
   pushAvailable: boolean
   togglePush: () => Promise<void>
-  markRead: (notificationId: string) => Promise<void>
+  markOrderRead: (orderId: string) => Promise<void>
   markAllRead: () => Promise<void>
 }
 
@@ -175,13 +175,9 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
     staleTime: 0,
   })
 
-  const markRead = useCallback(async (notificationId: string) => {
+  const markOrderRead = useCallback(async (orderId: string) => {
     if (!supabase || !adminUserId || !isAdmin) throw new Error('Administrator access is required.')
-    const { error } = await supabase.from('admin_notifications')
-      .update({ read_at: new Date().toISOString() })
-      .eq('id', notificationId)
-      .eq('admin_user_id', adminUserId)
-      .is('read_at', null)
+    const { error } = await supabase.rpc('mark_admin_order_notifications_read', { target_order_id: orderId })
     if (error) throw error
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['admin-notifications', adminUserId] }),
@@ -351,12 +347,12 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
 
   const openToast = useCallback(async (toast: AlertToast) => {
     try {
-      await markRead(toast.id)
+      await markOrderRead(toast.orderId)
     } catch {
       // Opening the order must still work if marking the alert read fails.
     }
     window.location.assign(`/admin/orders/${toast.orderId}`)
-  }, [markRead])
+  }, [markOrderRead])
 
   const value = useMemo<AdminNotificationsContextValue>(() => ({
     adminUserId,
@@ -368,9 +364,9 @@ export default function AdminNotificationsProvider({ children }: { children: Rea
     pushEnabled,
     pushAvailable,
     togglePush,
-    markRead,
+    markOrderRead,
     markAllRead,
-  }), [adminUserId, isAdmin, isLive, markAllRead, markRead, pushAvailable, pushEnabled, soundEnabled, togglePush, toggleSound, unreadCountQuery.data])
+  }), [adminUserId, isAdmin, isLive, markAllRead, markOrderRead, pushAvailable, pushEnabled, soundEnabled, togglePush, toggleSound, unreadCountQuery.data])
 
   return <AdminNotificationsContext.Provider value={value}>
     {children}

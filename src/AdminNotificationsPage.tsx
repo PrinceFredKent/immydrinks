@@ -51,7 +51,7 @@ async function fetchNotifications(adminUserId: string): Promise<AdminNotificatio
 
 export default function AdminNotificationsPage() {
   const queryClient = useQueryClient()
-  const { adminUserId, isAdmin, isLive, unreadCount, soundEnabled, toggleSound, pushEnabled, pushAvailable, togglePush, markRead, markAllRead } = useAdminNotifications()
+  const { adminUserId, isAdmin, isLive, unreadCount, soundEnabled, toggleSound, pushEnabled, pushAvailable, togglePush, markOrderRead, markAllRead } = useAdminNotifications()
   const [filter, setFilter] = useState<NotificationFilter>('all')
   const [actionError, setActionError] = useState('')
   const todayKey = getDayKey(new Date())
@@ -88,7 +88,7 @@ export default function AdminNotificationsPage() {
 
   async function openOrder(notification: AdminNotificationRow) {
     try {
-      await markRead(notification.id)
+      await markOrderRead(notification.order_id)
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Could not update the notification.')
     }

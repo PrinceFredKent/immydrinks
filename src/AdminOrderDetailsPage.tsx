@@ -55,7 +55,7 @@ async function updateOrderStatus(id: string, status: OrderStatus) {
 
 export default function AdminOrderDetailsPage() {
   const [cancelPromptOpen, setCancelPromptOpen] = useState(false)
-  const { isAdmin, markRead } = useAdminNotifications()
+  const { isAdmin, markOrderRead } = useAdminNotifications()
   const orderId = decodeURIComponent(window.location.pathname.split('/').filter(Boolean).at(-1) ?? '')
   const queryClient = useQueryClient()
   const accessQuery = useQuery({ queryKey: ['admin-access'], queryFn: fetchAdminAccess, retry: false })
@@ -68,6 +68,7 @@ export default function AdminOrderDetailsPage() {
         queryClient.invalidateQueries({ queryKey: ['admin-order', orderId] }),
         queryClient.invalidateQueries({ queryKey: ['admin-orders'] }),
       ])
+      void markOrderRead(orderId).catch(() => {})
     },
   })
   const order = orderQuery.data
@@ -75,13 +76,14 @@ export default function AdminOrderDetailsPage() {
   const notificationId = new URLSearchParams(window.location.search).get('notification_id')
 
   useEffect(() => {
-    if (!isAdmin || !notificationId) return
-    void markRead(notificationId).catch(() => {}).finally(() => {
+    if (!isAdmin) return
+    void markOrderRead(orderId).catch(() => {}).finally(() => {
+      if (!notificationId) return
       const url = new URL(window.location.href)
       url.searchParams.delete('notification_id')
       window.history.replaceState({}, '', url)
     })
-  }, [isAdmin, markRead, notificationId])
+  }, [isAdmin, markOrderRead, notificationId, orderId])
 
   return <div className="min-h-screen bg-[#fffbf4] px-5 pb-32 text-[#263d32] sm:px-8">
     <div className="mx-auto max-w-[1180px]">

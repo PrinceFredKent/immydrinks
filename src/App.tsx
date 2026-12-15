@@ -120,7 +120,7 @@ function FeaturedBanner({ featuredDrinks, isStoreOpen, sizeSelections, onOpenDet
             transition={{ duration: shouldReduceMotion ? 0 : 0.72, ease: [0.22, 1, 0.36, 1] }}
             className="absolute inset-0"
           >
-            {bannerImagePath ? <DrinkImage path={bannerImagePath} alt={bannerImageDrink?.name ?? ''} loading="eager" fetchPriority={bannerImageDrink?.id === featuredDrinks[0]?.id ? 'high' : 'auto'} className="h-full w-full origin-right scale-110 object-contain object-right drop-shadow-[0_22px_22px_rgba(44,74,53,.26)] sm:scale-125" /> : <div className="grid h-full w-full place-items-center text-[112px] drop-shadow-[0_18px_18px_rgba(60,86,61,.16)]" aria-hidden="true">🥤🍊</div>}
+            {bannerImagePath ? <DrinkImage path={bannerImagePath} alt={bannerImageDrink?.name ?? ''} loading="eager" fetchPriority={bannerImageDrink?.id === featuredDrinks[0]?.id ? 'high' : 'auto'} placeholder="transparent" className="h-full w-full origin-right scale-110 object-contain object-right drop-shadow-[0_22px_22px_rgba(44,74,53,.26)] sm:scale-125" /> : <div className="grid h-full w-full place-items-center text-[112px] drop-shadow-[0_18px_18px_rgba(60,86,61,.16)]" aria-hidden="true">🥤🍊</div>}
           </m.div>
         </AnimatePresence>
       </div>

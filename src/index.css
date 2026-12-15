@@ -667,6 +667,15 @@
   .admin-order-toast { border-color: #3b5142; background: #1a261e; color: #e3ece4; }
   .admin-order-cancelled { background: #382923; color: #e19a84; }
   .admin-completed-order { background: #17231c; }
+  .admin-completed-orders { border-color: #33463a !important; background: #17231c !important; color: #c1d1c4; }
+  .admin-completed-orders-summary { background: #1a261e !important; color: #e3ece4 !important; }
+  .admin-completed-orders-summary:hover { background: #223328 !important; }
+  .admin-completed-orders-icon, .admin-completed-orders-count { background: #24382b !important; color: #a5d0ad !important; }
+  .admin-completed-orders-title { color: #dce8de !important; }
+  .admin-completed-orders-toggle, .admin-completed-orders-customer { color: #c1d1c4 !important; }
+  .admin-completed-orders-meta { color: #9bad9f !important; }
+  .admin-completed-orders-list { border-color: #33463a !important; }
+  .admin-completed-order-row { border-color: #33463a !important; border-left-color: #4f9165 !important; background: #17231c !important; }
   .store-call-sheet-panel { border-color: #33463a; background: #1a261e; color: #e3ece4; }
   .store-call-sheet-panel h2 { color: #e3ece4; }
   .store-call-sheet-panel [class*="bg-white"] { background: #1a261e !important; }
