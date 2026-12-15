@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import { drinkCategories, fetchDrinks, getDrinkImagePath, getDrinkPrice, prefetchDrinkImageUrls, type Drink, type DrinkSize } from '@/lib/drinks'
 import { useCartStore } from '@/lib/cart'
-import { fetchStoreSettings } from '@/lib/storeSettings'
+import { fetchStoreSettings, getNextStoreOpening } from '@/lib/storeSettings'
 import { useStoreOpenNow } from '@/hooks/useStoreOpenNow'
 import { hapticHeart, hapticSuccess, hapticTick } from '@/lib/haptics'
 import type { Session } from '@supabase/supabase-js'
@@ -143,6 +143,7 @@ function App() {
   const { data: drinks = [], isError: drinksError, isLoading } = useQuery({ queryKey: ['drinks'], queryFn: () => fetchDrinks(), refetchInterval: 60_000 })
   const { data: storeSettings } = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings, refetchInterval: 60_000 })
   const isStoreOpen = useStoreOpenNow(storeSettings?.weekly_hours)
+  const nextStoreOpening = getNextStoreOpening(storeSettings?.weekly_hours)
   const needsFlavorSelection = Boolean(selectedDrink?.flavors?.length && !detailFlavor)
   const shuffledDrinks = useMemo(() => [...drinks].sort((a, b) => drinkShuffleHash(drinkShuffleSeed, a.id) - drinkShuffleHash(drinkShuffleSeed, b.id)), [drinks])
   const drinkPosition = useMemo(() => new Map<number, number>(shuffledDrinks.map((drink, index): [number, number] => [drink.id, index])), [shuffledDrinks])
@@ -356,7 +357,7 @@ function App() {
             </div>
             {drinksError && <p role="status" className="mb-3 rounded-2xl bg-[#fff3e9] px-4 py-3 text-xs text-[#8b5c35]">We couldn’t load the live menu. Please try again in a moment.</p>}
             {favoriteError && <p role="status" className="mb-3 rounded-2xl bg-[#fff3e9] px-4 py-3 text-xs text-[#8b5c35]">{favoriteError}</p>}
-            {!isStoreOpen && <p role="status" className="mb-3 rounded-2xl border border-[#f0ddd5] bg-[#fff3ee] px-4 py-3 text-xs font-medium leading-5 text-[#925642]">We’re closed right now. Add to bag and checkout are unavailable; please come back during store hours.</p>}
+            {!isStoreOpen && <p role="status" className="mb-3 rounded-2xl border border-[#f0ddd5] bg-[#fff3ee] px-4 py-3 text-xs font-medium leading-5 text-[#925642]">{nextStoreOpening ? `Sorry, we’re closed right now. We’ll be open ${nextStoreOpening.when} at ${nextStoreOpening.time}.` : 'Sorry, we’re closed right now. Please check back later for our next opening.'} Add to bag and checkout are unavailable.</p>}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
               {visibleDrinks.map((drink, index) => {
                 const selectedSize = sizeSelections[drink.id] ?? 'standard'

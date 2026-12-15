@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -96,23 +96,6 @@ function generatedDrinkCopy(name: string, category: DrinkCategory) {
   return { tag: labelByCategory[category], description: cleanName ? `${cleanName}. ${description}` : description }
 }
 
-function useImagePreview(file: File | null) {
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!file) {
-      setPreviewUrl(null)
-      return
-    }
-
-    const url = URL.createObjectURL(file)
-    setPreviewUrl(url)
-    return () => URL.revokeObjectURL(url)
-  }, [file])
-
-  return previewUrl
-}
-
 function AdminCatalogPageContent() {
   const queryClient = useQueryClient()
   const [query, setQuery] = useState('')
@@ -122,7 +105,26 @@ function AdminCatalogPageContent() {
   const [formOpen, setFormOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [drinkToDelete, setDrinkToDelete] = useState<Drink | null>(null)
-  const imagePreviewUrl = useImagePreview(form.image_file)
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
+  const imagePreviewUrlRef = useRef<string | null>(null)
+
+  useEffect(() => () => {
+    if (imagePreviewUrlRef.current) URL.revokeObjectURL(imagePreviewUrlRef.current)
+  }, [])
+
+  function clearImagePreview() {
+    if (imagePreviewUrlRef.current) URL.revokeObjectURL(imagePreviewUrlRef.current)
+    imagePreviewUrlRef.current = null
+    setImagePreviewUrl(null)
+  }
+
+  function selectProductPhoto(file: File | null) {
+    clearImagePreview()
+    const previewUrl = file ? URL.createObjectURL(file) : null
+    imagePreviewUrlRef.current = previewUrl
+    setImagePreviewUrl(previewUrl)
+    setForm((current) => ({ ...current, image_file: file }))
+  }
 
   const drinksQuery = useQuery({ queryKey: ['drinks', 'admin'], queryFn: () => fetchDrinks(true) })
   const drinks = drinksQuery.data ?? emptyDrinks
@@ -158,6 +160,7 @@ function AdminCatalogPageContent() {
     }, editingId ?? undefined),
     onSuccess: async () => {
       await refreshDrinks()
+      clearImagePreview()
       setForm(blankForm)
       setEditingId(null)
       setFormOpen(false)
@@ -179,6 +182,7 @@ function AdminCatalogPageContent() {
   })
 
   function startNewDrink() {
+    clearImagePreview()
     setForm(blankForm)
     setEditingId(null)
     setNotice('')
@@ -186,6 +190,7 @@ function AdminCatalogPageContent() {
   }
 
   function startEdit(drink: Drink) {
+    clearImagePreview()
     setForm({
       name: drink.name,
       description: drink.description,
@@ -241,7 +246,7 @@ function AdminCatalogPageContent() {
         {formOpen && <section className="mt-6 min-w-0 rounded-[26px] border border-[#dce8dd] bg-white p-5 shadow-[0_12px_36px_rgba(41,75,60,.07)] sm:p-7">
           <div className="mb-5 flex items-start justify-between gap-3">
             <div><p className="text-xs font-medium uppercase tracking-[.14em] text-[#80a08b]">{editingId ? 'Edit item' : 'New item'}</p><h2 className="mt-1 font-heading text-xl font-semibold text-[#2c4934]">{editingId ? 'Update drink details' : 'Add to the menu'}</h2></div>
-            <button type="button" onClick={() => { setFormOpen(false); setNotice('') }} className="grid size-9 place-items-center rounded-full bg-[#f2f5f0] text-[#71857a] hover:bg-[#e8eee7]" aria-label="Close form"><X size={17} /></button>
+            <button type="button" onClick={() => { clearImagePreview(); setFormOpen(false); setNotice('') }} className="grid size-9 place-items-center rounded-full bg-[#f2f5f0] text-[#71857a] hover:bg-[#e8eee7]" aria-label="Close form"><X size={17} /></button>
           </div>
           <form onSubmit={submitDrink} className="grid min-w-0 gap-5 sm:grid-cols-2">
             <div className="grid min-w-0 gap-4 rounded-2xl border border-[#e8ece5] bg-[#fbfcfa] p-4 sm:col-span-2 sm:grid-cols-2">
@@ -274,7 +279,7 @@ function AdminCatalogPageContent() {
               <label className="flex min-h-20 w-full min-w-0 cursor-pointer items-center gap-3 overflow-hidden rounded-xl border border-dashed border-[#cbd9cc] bg-[#f9fbf8] px-4 py-3 transition hover:border-[#8cb198]">
                 <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#eaf2e9] text-[#4c8865]">{imagePreviewUrl ? <img src={imagePreviewUrl} alt="Selected product photo preview" className="h-full w-full object-cover" /> : form.image_path ? <DrinkImage path={form.image_path} alt="Current product photo" className="h-full w-full object-cover" /> : form.image_file ? <Check size={18} /> : <Upload size={18} />}</span>
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-[#42634f]">{form.image_file?.name ?? (form.image_path ? 'Current photo saved' : 'Choose an image')}</span><span className="mt-0.5 block text-[11px] font-normal text-[#93a097]">JPG, PNG or WebP</span></span>
-                <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => setForm({ ...form, image_file: event.target.files?.[0] ?? null })} />
+                <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => selectProductPhoto(event.target.files?.[0] ?? null)} />
               </label>
             </div>
             </section>
@@ -288,7 +293,7 @@ function AdminCatalogPageContent() {
             <label className="flex items-center gap-3 text-sm text-[#50685a] sm:col-span-2"><input type="checkbox" checked={form.is_available} onChange={(event) => setForm({ ...form, is_available: event.target.checked })} className="size-4 accent-[#176b3a]" />Show this drink on the storefront</label>
             <label className="flex min-w-0 flex-wrap items-center gap-3 text-sm text-[#50685a] sm:col-span-2"><input type="checkbox" checked={form.show_on_homepage} disabled={!form.is_available} onChange={(event) => setForm({ ...form, show_on_homepage: event.target.checked })} className="size-4 shrink-0 accent-[#176b3a]" />Include this drink in the homepage banner <span className="text-xs text-[#94a098]">(banner rotates through selected drinks)</span></label>
             {saveMutation.isError && <p role="alert" className="min-w-0 break-words rounded-xl bg-[#fff1ed] px-3 py-2 text-xs text-[#9b5140] sm:col-span-2">{getSaveErrorMessage(saveMutation.error)}</p>}
-            <div className="flex justify-end gap-2 pt-1 sm:col-span-2"><button type="button" onClick={() => setFormOpen(false)} className="rounded-full px-4 py-2.5 text-xs font-medium text-[#71857a] hover:bg-[#f2f5f0]">Cancel</button><button type="submit" disabled={saveMutation.isPending} className="inline-flex min-w-32 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60">{saveMutation.isPending && <LoaderCircle size={15} className="animate-spin" />}{editingId ? 'Save changes' : 'Add drink'}</button></div>
+            <div className="flex justify-end gap-2 pt-1 sm:col-span-2"><button type="button" onClick={() => { clearImagePreview(); setFormOpen(false) }} className="rounded-full px-4 py-2.5 text-xs font-medium text-[#71857a] hover:bg-[#f2f5f0]">Cancel</button><button type="submit" disabled={saveMutation.isPending} className="inline-flex min-w-32 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60">{saveMutation.isPending && <LoaderCircle size={15} className="animate-spin" />}{editingId ? 'Save changes' : 'Add drink'}</button></div>
           </form>
         </section>}
 

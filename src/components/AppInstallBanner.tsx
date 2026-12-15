@@ -15,10 +15,9 @@ export default function AppInstallBanner() {
   const [visible, setVisible] = useState(() => !isStandalone())
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
   const [showInstructions, setShowInstructions] = useState(false)
-  const [isIOS, setIsIOS] = useState(false)
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
 
   useEffect(() => {
-    setIsIOS(/iphone|ipad|ipod/i.test(navigator.userAgent))
     const handleBeforeInstall = (event: Event) => {
       event.preventDefault()
       setInstallPrompt(event as InstallPromptEvent)

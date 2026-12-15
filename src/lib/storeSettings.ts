@@ -70,6 +70,44 @@ const weekdayMap: Record<string, WeekdayKey> = {
 
 const orderedKeys: WeekdayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 
+export type NextStoreOpening = { when: string; time: string }
+
+export function getNextStoreOpening(weeklyHours?: WeeklyHours | null, now = new Date()): NextStoreOpening | null {
+  const hours = normalizeWeeklyHours(weeklyHours)
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Kampala',
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(now)
+  const weekdayLabel = parts.find((part) => part.type === 'weekday')?.value ?? 'Mon'
+  const todayIndex = orderedKeys.indexOf(weekdayMap[weekdayLabel] ?? 'mon')
+  const nowMinutes = Number(parts.find((part) => part.type === 'hour')?.value ?? now.getHours()) * 60
+    + Number(parts.find((part) => part.type === 'minute')?.value ?? now.getMinutes())
+
+  for (let offset = 0; offset <= orderedKeys.length; offset += 1) {
+    const dayIndex = (todayIndex + offset) % orderedKeys.length
+    const key = orderedKeys[dayIndex]
+    const dayHours = hours[key]
+    if (!dayHours.open) continue
+
+    const startMinutes = parseMinutes(dayHours.start, 8 * 60)
+    const endMinutes = parseMinutes(dayHours.end, 20 * 60)
+    if (startMinutes === endMinutes) continue
+    if (offset === 0 && startMinutes <= nowMinutes) continue
+
+    const hour = Math.floor(startMinutes / 60)
+    const minute = startMinutes % 60
+    const displayHour = hour % 12 || 12
+    const period = hour < 12 ? 'AM' : 'PM'
+    const when = offset === 0 ? 'later today' : offset === 1 ? 'tomorrow' : `on ${weekdayOptions[dayIndex].label}`
+    return { when, time: `${displayHour}:${String(minute).padStart(2, '0')} ${period}` }
+  }
+
+  return null
+}
+
 export function isStoreOpenNow(weeklyHours?: WeeklyHours | null, now = new Date()): boolean {
   const hours = normalizeWeeklyHours(weeklyHours)
   const parts = new Intl.DateTimeFormat('en-US', {

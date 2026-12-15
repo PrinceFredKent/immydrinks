@@ -22,3 +22,15 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Android release signing files
+android/*.keystore
+android/signing-password.txt
+android/assetlinks-fingerprint.txt
+android/signing-password.dpapi
+android/*.apk
+android/*.idsig
+android/*.aab
+android/.gradle/
+android/build/
+android/app/build/
