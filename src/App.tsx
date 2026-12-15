@@ -36,8 +36,6 @@ function drinkShuffleHash(seed: string, drinkId: number) {
   return hash >>> 0
 }
 
-const drinkShuffleSeed = Math.random().toString(36).slice(2)
-
 type FeaturedBannerProps = {
   featuredDrinks: Drink[]
   isStoreOpen: boolean
@@ -112,7 +110,7 @@ function FeaturedBanner({ featuredDrinks, isStoreOpen, sizeSelections, onOpenDet
   )
 }
 
-function App() {
+function App({ shuffleSeed }: { shuffleSeed: string }) {
   const queryClient = useQueryClient()
   const [activeCategory, setActiveCategory] = useState('All drinks')
   const [search, setSearch] = useState('')
@@ -145,7 +143,7 @@ function App() {
   const isStoreOpen = useStoreOpenNow(storeSettings?.weekly_hours)
   const nextStoreOpening = getNextStoreOpening(storeSettings?.weekly_hours)
   const needsFlavorSelection = Boolean(selectedDrink?.flavors?.length && !detailFlavor)
-  const shuffledDrinks = useMemo(() => [...drinks].sort((a, b) => drinkShuffleHash(drinkShuffleSeed, a.id) - drinkShuffleHash(drinkShuffleSeed, b.id)), [drinks])
+  const shuffledDrinks = useMemo(() => [...drinks].sort((a, b) => drinkShuffleHash(shuffleSeed, a.id) - drinkShuffleHash(shuffleSeed, b.id)), [drinks, shuffleSeed])
   const drinkPosition = useMemo(() => new Map<number, number>(shuffledDrinks.map((drink, index): [number, number] => [drink.id, index])), [shuffledDrinks])
   const featuredDrinks = useMemo(() => shuffledDrinks.filter((drink) => drink.show_on_homepage), [shuffledDrinks])
 

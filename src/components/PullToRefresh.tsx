@@ -23,7 +23,7 @@ function hasScrollableAncestor(target: EventTarget | null): boolean {
   return false
 }
 
-export default function PullToRefresh({ children }: { children: ReactNode }) {
+export default function PullToRefresh({ children, onRefreshComplete }: { children: ReactNode; onRefreshComplete?: () => void }) {
   const queryClient = useQueryClient()
   const [pullState, setPullState] = useState<PullState>('idle')
   const [pullDistance, setPullDistance] = useState(0)
@@ -97,6 +97,7 @@ export default function PullToRefresh({ children }: { children: ReactNode }) {
           queryClient.refetchQueries({ type: 'active' }),
           minSpin,
         ])
+        onRefreshComplete?.()
         hapticSuccess()
         setPullState('done')
         window.setTimeout(() => {

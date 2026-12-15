@@ -56,6 +56,7 @@ function fallbackPath(path: string) {
 
 export default function ApplicationRoutes() {
   const [currentPath, setCurrentPath] = useState(readPath)
+  const [drinkShuffleSeed, setDrinkShuffleSeed] = useState(() => Math.random().toString(36).slice(2))
   const isAuthPage = currentPath === '/signup'
   const [authorized, setAuthorized] = useState(false)
 
@@ -159,11 +160,11 @@ export default function ApplicationRoutes() {
             : currentPath === '/cart' ? <CartPage />
               : currentPath === '/checkout' ? <CheckoutPage />
                 : currentPath === '/order-confirmation' ? <OrderConfirmationPage />
-                  : <App />
+                : <App shuffleSeed={drinkShuffleSeed} />
 
   if (!isAuthPage && !authorized) return <JuiceLoader message="Checking your account" />
 
-  return <PullToRefresh>
+  return <PullToRefresh onRefreshComplete={() => setDrinkShuffleSeed(Math.random().toString(36).slice(2))}>
     <Suspense fallback={<JuiceLoader />}>
       <AnimatePresence mode="wait" initial={false}>
         <m.div
