@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 
 export const drinkCategories = [
@@ -86,6 +87,31 @@ export async function getDrinkImageUrl(path: string) {
   const { data, error } = await supabase.storage.from('drink-images').createSignedUrl(path, 3600)
   if (error) throw error
   return data.signedUrl
+}
+
+export async function prefetchDrinkImageUrls(drinks: Drink[], queryClient: QueryClient) {
+  if (!supabase || drinks.length === 0) return
+  const paths = new Set<string>()
+  for (const drink of drinks) {
+    if (drink.image_path) paths.add(drink.image_path)
+    if (drink.banner_image_path) paths.add(drink.banner_image_path)
+    if (drink.flavor_images) {
+      for (const path of Object.values(drink.flavor_images)) {
+        if (path) paths.add(path)
+      }
+    }
+  }
+  const missing = [...paths].filter((path) => !queryClient.getQueryData(['drink-image-url', path]))
+  if (missing.length === 0) return
+
+  const { data, error } = await supabase.storage.from('drink-images').createSignedUrls(missing, 3600)
+  if (error || !data) return
+
+  for (const entry of data) {
+    if (entry.path && entry.signedUrl && !entry.error) {
+      queryClient.setQueryData(['drink-image-url', entry.path], entry.signedUrl)
+    }
+  }
 }
 
 export async function saveDrink(input: DrinkInput, id?: number) {

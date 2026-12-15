@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { LazyMotion, MotionConfig, domAnimation } from 'motion/react'
 import './index.css'
 import CartCloudSync from './components/CartCloudSync.tsx'
 import ApplicationRoutes from './ApplicationRoutes.tsx'
@@ -28,12 +29,16 @@ const queryClient = new QueryClient({
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <AdminNotificationsProvider>
-        <CartCloudSync />
-        <AppInstallBanner />
-        <ApplicationRoutes />
-        <Snowfall />
-      </AdminNotificationsProvider>
+      <LazyMotion features={domAnimation}>
+        <MotionConfig reducedMotion="user">
+          <AdminNotificationsProvider>
+            <CartCloudSync />
+            <AppInstallBanner />
+            <ApplicationRoutes />
+            <Snowfall />
+          </AdminNotificationsProvider>
+        </MotionConfig>
+      </LazyMotion>
     </QueryClientProvider>
   </StrictMode>,
 )

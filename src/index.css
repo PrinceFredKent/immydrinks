@@ -601,10 +601,8 @@
   html {
     @apply font-sans;
     scroll-behavior: smooth;
+    overscroll-behavior-y: contain;
     background: #fffbf4;
-  }
-  main article {
-    animation: card-enter 360ms cubic-bezier(.2,.7,.25,1) both;
   }
   main article:hover {
     transform: translateY(-2px);
@@ -616,6 +614,7 @@
   body {
     min-width: 320px;
     min-height: 100vh;
+    overscroll-behavior-y: contain;
   }
   button, a {
     -webkit-tap-highlight-color: transparent;

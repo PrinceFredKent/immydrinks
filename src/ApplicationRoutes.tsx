@@ -1,19 +1,49 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { AnimatePresence, m } from 'motion/react'
 import { supabase } from './lib/supabase'
 import JuiceLoader from './components/JuiceLoader'
+import PullToRefresh from './components/PullToRefresh'
 
-const App = lazy(() => import('./App.tsx'))
-const AdminPage = lazy(() => import('./AdminPage.tsx'))
-const AdminSettingsPage = lazy(() => import('./AdminSettingsPage.tsx'))
-const CartPage = lazy(() => import('./CartPage.tsx'))
-const CheckoutPage = lazy(() => import('./CheckoutPage.tsx'))
-const SignUpPage = lazy(() => import('./SignUpPage.tsx'))
-const OrderConfirmationPage = lazy(() => import('./OrderConfirmationPage.tsx'))
-const AdminOrdersPage = lazy(() => import('./AdminOrdersPage.tsx'))
-const AdminOrderDetailsPage = lazy(() => import('./AdminOrderDetailsPage.tsx'))
-const AdminNotificationsPage = lazy(() => import('./AdminNotificationsPage.tsx'))
-const ProfilePage = lazy(() => import('./ProfilePage.tsx'))
-const MyOrdersPage = lazy(() => import('./MyOrdersPage.tsx'))
+const loadApp = () => import('./App.tsx')
+const loadAdminPage = () => import('./AdminPage.tsx')
+const loadAdminSettingsPage = () => import('./AdminSettingsPage.tsx')
+const loadCartPage = () => import('./CartPage.tsx')
+const loadCheckoutPage = () => import('./CheckoutPage.tsx')
+const loadSignUpPage = () => import('./SignUpPage.tsx')
+const loadOrderConfirmationPage = () => import('./OrderConfirmationPage.tsx')
+const loadAdminOrdersPage = () => import('./AdminOrdersPage.tsx')
+const loadAdminOrderDetailsPage = () => import('./AdminOrderDetailsPage.tsx')
+const loadAdminNotificationsPage = () => import('./AdminNotificationsPage.tsx')
+const loadProfilePage = () => import('./ProfilePage.tsx')
+const loadMyOrdersPage = () => import('./MyOrdersPage.tsx')
+
+const App = lazy(loadApp)
+const AdminPage = lazy(loadAdminPage)
+const AdminSettingsPage = lazy(loadAdminSettingsPage)
+const CartPage = lazy(loadCartPage)
+const CheckoutPage = lazy(loadCheckoutPage)
+const SignUpPage = lazy(loadSignUpPage)
+const OrderConfirmationPage = lazy(loadOrderConfirmationPage)
+const AdminOrdersPage = lazy(loadAdminOrdersPage)
+const AdminOrderDetailsPage = lazy(loadAdminOrderDetailsPage)
+const AdminNotificationsPage = lazy(loadAdminNotificationsPage)
+const ProfilePage = lazy(loadProfilePage)
+const MyOrdersPage = lazy(loadMyOrdersPage)
+
+const prefetchedPaths = new Set<string>()
+function prefetchRoute(pathname: string) {
+  const normalized = pathname.replace(/\/$/, '') || '/'
+  if (prefetchedPaths.has(normalized)) return
+  prefetchedPaths.add(normalized)
+  if (normalized === '/') void loadApp()
+  else if (normalized === '/cart') void loadCartPage()
+  else if (normalized === '/checkout') void loadCheckoutPage()
+  else if (normalized === '/orders') void loadMyOrdersPage()
+  else if (normalized === '/profile') void loadProfilePage()
+  else if (normalized === '/admin') void loadAdminPage()
+  else if (normalized === '/admin/orders') void loadAdminOrdersPage()
+  else if (normalized === '/admin/notifications') void loadAdminNotificationsPage()
+}
 
 const readPath = () => window.location.pathname.replace(/\/$/, '') || '/'
 
@@ -63,11 +93,25 @@ export default function ApplicationRoutes() {
       }
     }
 
+    const handlePrefetch = (event: Event) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const link = target.closest<HTMLAnchorElement>('a[href]')
+      if (!link || link.target === '_blank' || link.hasAttribute('download')) return
+      const destination = new URL(link.href, window.location.href)
+      if (destination.origin !== window.location.origin) return
+      prefetchRoute(destination.pathname)
+    }
+
     window.addEventListener('popstate', handlePopState)
     document.addEventListener('click', handleClick)
+    document.addEventListener('mouseover', handlePrefetch, { passive: true })
+    document.addEventListener('touchstart', handlePrefetch, { passive: true })
     return () => {
       window.removeEventListener('popstate', handlePopState)
       document.removeEventListener('click', handleClick)
+      document.removeEventListener('mouseover', handlePrefetch)
+      document.removeEventListener('touchstart', handlePrefetch)
     }
   }, [])
 
@@ -119,7 +163,19 @@ export default function ApplicationRoutes() {
 
   if (!isAuthPage && !authorized) return <JuiceLoader message="Checking your account" />
 
-  return <Suspense fallback={<JuiceLoader />}>
-    <div key={currentPath} className="page-transition">{page}</div>
-  </Suspense>
+  return <PullToRefresh>
+    <Suspense fallback={<JuiceLoader />}>
+      <AnimatePresence mode="wait" initial={false}>
+        <m.div
+          key={currentPath}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {page}
+        </m.div>
+      </AnimatePresence>
+    </Suspense>
+  </PullToRefresh>
 }
