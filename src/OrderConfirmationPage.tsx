@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Check, Clock3, MapPin, ShoppingBag } from 'lucide-react'
+import { ArrowRight, Check, Clock3, MapPin, RotateCcw, ShoppingBag } from 'lucide-react'
+import { useCartStore } from '@/lib/cart'
+import { fetchDrinks } from '@/lib/drinks'
 import { fetchStoreSettings } from '@/lib/storeSettings'
+import { useStoreOpenNow } from '@/hooks/useStoreOpenNow'
+import { useAdminNotifications } from '@/components/AdminNotificationsProvider'
+import { hapticSuccess } from '@/lib/haptics'
 import { supabase } from '@/lib/supabase'
 import FloatingNav from '@/components/FloatingNav'
 
@@ -37,14 +42,44 @@ export default function OrderConfirmationPage() {
   const orderId = new URLSearchParams(window.location.search).get('order_id') ?? ''
   const queryClient = useQueryClient()
   const [orderLive, setOrderLive] = useState(false)
+  const [reordered, setReordered] = useState(false)
+  const [reorderNotice, setReorderNotice] = useState('')
+  const addToCart = useCartStore((state) => state.add)
+  const { isAdmin } = useAdminNotifications()
   const orderQuery = useQuery({
     queryKey: ['order-confirmation', orderId],
     queryFn: () => fetchOrder(orderId),
     enabled: Boolean(orderId && supabase),
     retry: false,
   })
-  const settingsQuery = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings })
+  const settingsQuery = useQuery({ queryKey: ['store-settings'], queryFn: fetchStoreSettings, refetchInterval: 60_000 })
+  const drinksQuery = useQuery({ queryKey: ['drinks'], queryFn: () => fetchDrinks(), staleTime: 60_000 })
+  const isStoreOpen = useStoreOpenNow(settingsQuery.data?.weekly_hours)
+  const canOrder = isStoreOpen || isAdmin
   const order = orderQuery.data
+  const isCompleted = order?.status === 'completed'
+
+  function handleReorder() {
+    if (!order || !canOrder) return
+    const catalog = drinksQuery.data ?? []
+    let addedCount = 0
+    for (const item of order.order_items) {
+      const match = catalog.find((drink) => drink.name.trim().toLowerCase() === item.drink_name.trim().toLowerCase())
+      if (!match) continue
+      const size = item.size ?? (match.has_sizes ? 'standard' : null)
+      for (let i = 0; i < item.quantity; i += 1) {
+        addToCart(match.id, size, item.flavor ?? null, item.packaging ?? null)
+        addedCount += 1
+      }
+    }
+    if (addedCount > 0) {
+      hapticSuccess()
+      setReordered(true)
+      setReorderNotice(`Added ${addedCount} ${addedCount === 1 ? 'drink' : 'drinks'} to your bag.`)
+    } else {
+      setReorderNotice('Those drinks are currently unavailable on the menu.')
+    }
+  }
 
   useEffect(() => {
     if (!supabase || !/^[0-9a-f-]{36}$/i.test(orderId)) return
@@ -86,7 +121,24 @@ export default function OrderConfirmationPage() {
               <h1 className="mt-1 font-heading text-3xl font-semibold tracking-[-.04em] text-[#214b31] sm:text-4xl">Thanks for your order</h1>
               <p className="mt-2 max-w-lg text-sm leading-6 text-[#71857a]">We’ve saved your order. We’ll coordinate your payment with you.</p>
               <div className="mt-5 flex flex-wrap items-center gap-2"><span className="rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-medium text-[#50715a]">Order #{order.id.slice(0, 3).toUpperCase()}</span><span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-semibold text-[#50715a]"><Clock3 size={13} />10–15 min</span><span className="rounded-full bg-white/80 px-3 py-1.5 text-[11px] font-medium capitalize text-[#50715a]">{order.status.replace(/_/g, ' ')}</span><span role="status" className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10px] font-medium ${orderLive ? 'bg-[#dceee0] text-[#36714e]' : 'bg-white/70 text-[#71857a]'}`}><span className={`size-1.5 rounded-full ${orderLive ? 'bg-[#438666]' : 'bg-[#a2ada6]'}`} />{orderLive ? 'Live updates' : 'Reconnecting'}</span></div>
-              <div className="mt-4 flex flex-wrap items-center gap-2"><a href="/orders" className="inline-flex h-9 items-center gap-2 rounded-full bg-[#176b3a] px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-[#12542e]"><Clock3 size={14} />Track order <ArrowRight size={13} /></a><a href="/" className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#cdddcf] bg-white/70 px-4 text-xs font-semibold text-[#42634f] transition hover:bg-white">Order more <ArrowRight size={13} /></a></div>
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {isCompleted ? (
+                  <button
+                    type="button"
+                    onClick={handleReorder}
+                    disabled={!canOrder}
+                    title={!canOrder ? 'Reordering is unavailable while the store is closed.' : undefined}
+                    className={`inline-flex h-9 items-center gap-2 rounded-full px-4 text-xs font-semibold shadow-sm transition disabled:cursor-not-allowed disabled:bg-[#dfe5df] disabled:text-[#78877b] disabled:shadow-none ${reordered ? 'bg-[#dceee0] text-[#236742]' : 'bg-[#176b3a] text-white hover:bg-[#12542e]'}`}
+                  >
+                    {reordered ? <Check size={14} /> : <RotateCcw size={14} />}
+                    {!canOrder ? 'Store is closed' : reordered ? 'Added to bag' : 'Reorder'}
+                  </button>
+                ) : (
+                  <a href="/orders" className="inline-flex h-9 items-center gap-2 rounded-full bg-[#176b3a] px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-[#12542e]"><Clock3 size={14} />Track order <ArrowRight size={13} /></a>
+                )}
+                <a href="/" className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#cdddcf] bg-white/70 px-4 text-xs font-semibold text-[#42634f] transition hover:bg-white">Order more <ArrowRight size={13} /></a>
+              </div>
+              {reorderNotice && <p role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/80 px-3.5 py-2.5 text-xs text-[#4f7758]"><span>{reorderNotice}</span><a href="/cart" className="font-semibold text-[#176b3a] hover:underline">View bag</a></p>}
             </section>
 
             <div className="mt-5 grid gap-5 md:grid-cols-[1fr_280px]">

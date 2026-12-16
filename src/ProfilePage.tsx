@@ -1,9 +1,18 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Check, MapPin, ShieldCheck, UserRound } from 'lucide-react'
+import { ArrowLeft, Check, Heart, LogOut, MapPin, PackageCheck, ShieldCheck, ShoppingBag, Trash2, UserRound } from 'lucide-react'
 import FloatingNav from '@/components/FloatingNav'
+import { useCartStore } from '@/lib/cart'
 import { supabase } from '@/lib/supabase'
 import StreetSelector from '@/components/StreetSelector'
+
+const deleteReasons = [
+  'Taking a break',
+  'Too few drinks',
+  'Delivery issues',
+  'Privacy concerns',
+  'Other',
+] as const
 
 type Profile = {
   id: string
@@ -14,6 +23,7 @@ type Profile = {
   building: string
   floor: string
   room: string
+  favoriteCount: number
   isAdmin: boolean
 }
 
@@ -35,6 +45,7 @@ async function fetchProfile(): Promise<Profile | null> {
     building: String(metadata.building_name ?? ''),
     floor: String(metadata.floor ?? ''),
     room: String(metadata.room_number ?? ''),
+    favoriteCount: Array.isArray(metadata.favorite_drink_ids) ? metadata.favorite_drink_ids.length : 0,
     isAdmin: user.app_metadata?.role === 'admin',
   }
 }
@@ -53,6 +64,84 @@ export default function ProfilePage() {
   const [saveError, setSaveError] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [passwordMessage, setPasswordMessage] = useState('')
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [deleteStep, setDeleteStep] = useState<1 | 2>(1)
+  const [deleteReason, setDeleteReason] = useState('')
+  const [deleteError, setDeleteError] = useState('')
+  const cartCount = useCartStore((state) => state.lines.reduce((total, line) => total + line.quantity, 0))
+
+  const orderCountQuery = useQuery({
+    queryKey: ['account-order-count', profile?.id],
+    enabled: Boolean(supabase && profile?.id),
+    queryFn: async () => {
+      if (!supabase || !profile?.id) return 0
+      const { count, error } = await supabase
+        .from('orders')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', profile.id)
+      if (error) throw error
+      return count ?? 0
+    },
+    retry: false,
+  })
+
+  const activeUnancellableOrdersQuery = useQuery({
+    queryKey: ['account-blocking-orders', profile?.id],
+    enabled: Boolean(supabase && profile?.id),
+    queryFn: async () => {
+      if (!supabase || !profile?.id) return []
+      const { data, error } = await supabase
+        .from('orders')
+        .select('id, status')
+        .eq('user_id', profile.id)
+        .in('status', ['preparing', 'out_for_delivery'])
+      if (error) throw error
+      return data ?? []
+    },
+    retry: false,
+  })
+  const hasBlockingOrders = (activeUnancellableOrdersQuery.data?.length ?? 0) > 0
+
+  const deleteAccountMutation = useMutation({
+    mutationFn: async () => {
+      if (!supabase || !profile) throw new Error('Sign in again before deleting your account.')
+      const { data: blockingOrders, error: checkError } = await supabase
+        .from('orders')
+        .select('id, status')
+        .eq('user_id', profile.id)
+        .in('status', ['preparing', 'out_for_delivery'])
+      if (checkError) throw checkError
+      if (blockingOrders && blockingOrders.length > 0) {
+        throw new Error('You cannot delete your account while you have an order being prepared or out for delivery. Please wait until your order is completed.')
+      }
+      const { data, error } = await supabase.functions.invoke('delete-account', {
+        body: { confirm: true, reason: deleteReason || null },
+      })
+      if (error) {
+        const context = (error as { context?: Response }).context
+        if (context) {
+          try {
+            const payload = await context.json() as { error?: string }
+            if (payload?.error) throw new Error(payload.error)
+          } catch (parseError) {
+            if (parseError instanceof Error && parseError !== error) throw parseError
+          }
+        }
+        throw error
+      }
+      if (data?.error) throw new Error(String(data.error))
+    },
+    onSuccess: async () => {
+      useCartStore.getState().resetAfterSignOut()
+      queryClient.clear()
+      if (supabase) await supabase.auth.signOut({ scope: 'local' })
+      window.location.replace('/signup')
+    },
+    onError: (error) => {
+      setDeleteError(error.message)
+      void activeUnancellableOrdersQuery.refetch()
+    },
+  })
 
   const saveMutation = useMutation({
     mutationFn: async (values: { username: string; phone: string; neighborhood: string; building: string; floor: string; room: string }) => {
@@ -116,6 +205,31 @@ export default function ProfilePage() {
     })
   }
 
+  function requestDeleteAccount() {
+    setDeleteError('')
+    if (hasBlockingOrders) {
+      setDeleteError('You cannot delete your account while you have an order being prepared or out for delivery. Please wait until your order is completed.')
+      return
+    }
+    setDeleteStep(1)
+    setDeleteReason('')
+    setDeleteDialogOpen(true)
+  }
+
+  useEffect(() => {
+    if (!deleteDialogOpen) return
+    const previousOverflow = document.body.style.overflow
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDeleteDialogOpen(false)
+    }
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [deleteDialogOpen])
+
   function signOut() {
     if (!supabase) return
     void supabase.auth.signOut().then(({ error }) => {
@@ -144,7 +258,13 @@ export default function ProfilePage() {
                 <form onSubmit={submitProfile} className="grid gap-5">
                   <section className="rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-7">
                     <div className="mb-5 flex items-center gap-3"><span className="grid size-10 place-items-center rounded-2xl bg-[#e7f1e8] text-[#438666]"><UserRound size={18} /></span><div><h2 className="font-heading text-base font-semibold text-[#314c35]">Personal details</h2><p className="mt-0.5 text-xs text-[#89978e]">Your sign-in email is shown for reference.</p></div></div>
-                    <div className="grid gap-4 sm:grid-cols-2"><label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Username<input required minLength={3} maxLength={40} value={username ?? profile.username} onChange={(event) => setUsername(event.target.value)} placeholder="Your name" className={inputClass} /></label><label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Phone number<input required type="tel" autoComplete="tel" value={phone ?? profile.phone} onChange={(event) => setPhone(event.target.value)} placeholder="e.g. 0770 000 000" className={inputClass} /></label><label className="grid gap-1.5 text-xs font-medium text-[#5d7165] sm:col-span-2">Email address<input readOnly value={profile.email || 'No email address on this account'} className={`${inputClass} bg-[#f7f8f4] text-[#819188]`} /><span className="text-[10px] font-normal text-[#9aa69e]">Email changes are managed by your sign-in provider.</span></label></div>
+                    <div className="grid gap-4">
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#5d7165]">Username<input required minLength={3} maxLength={40} value={username ?? profile.username} onChange={(event) => setUsername(event.target.value)} placeholder="Your name" className={inputClass + ' min-w-0'} /></label>
+                        <label className="grid min-w-0 gap-1.5 text-xs font-medium text-[#5d7165]">Phone number<input required type="tel" autoComplete="tel" value={phone ?? profile.phone} onChange={(event) => setPhone(event.target.value)} placeholder="e.g. 0770 000 000" className={inputClass + ' min-w-0'} /></label>
+                      </div>
+                      <label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">Email address<input readOnly value={profile.email || 'No email address on this account'} className={`${inputClass} bg-[#f7f8f4] text-[#819188]`} /><span className="text-[10px] font-normal text-[#9aa69e]">Email changes are managed by your sign-in provider.</span></label>
+                    </div>
                   </section>
 
                   <section className="rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-7">
@@ -161,11 +281,151 @@ export default function ProfilePage() {
 
                 <aside className="grid gap-4">
                   <section className="rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-6"><p className="text-xs font-medium uppercase tracking-[.13em] text-[#83a18d]">Order activity</p><h2 className="mt-1 font-heading text-base font-semibold text-[#314c35]">Your orders</h2><p className="mt-1 text-xs leading-5 text-[#89978e]">Check order progress and review your previous purchases.</p><a href="/orders" className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#176b3a] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#12542e]">View my orders <ArrowLeft size={13} className="rotate-180" /></a></section>
-                  <section className="rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-6"><div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-2xl bg-[#f3f5ee] text-[#66836d]"><ShieldCheck size={18} /></span><div><h2 className="font-heading text-base font-semibold text-[#314c35]">Account settings</h2><p className="mt-0.5 text-xs text-[#89978e]">Signed in securely with Supabase.</p></div></div><form onSubmit={(event) => { event.preventDefault(); setPasswordMessage(''); passwordMutation.mutate() }} className="mt-5 border-t border-[#edf0ea] pt-4"><label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">New password<input type="password" minLength={8} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="At least 8 characters" className={inputClass} /></label><button type="submit" disabled={passwordMutation.isPending || newPassword.length < 8} className="mt-3 h-10 rounded-full border border-[#dfe7de] px-4 text-xs font-semibold text-[#43634e] transition hover:bg-[#f5f8f3] disabled:opacity-50">{passwordMutation.isPending ? 'Updating…' : 'Update password'}</button>{passwordMutation.isError && <p role="alert" className="mt-2 text-xs text-[#9b5140]">{passwordMutation.error.message}</p>}{passwordMessage && <p role="status" className="mt-2 text-xs text-[#4d805d]">{passwordMessage}</p>}</form><button onClick={signOut} className="mt-4 border-t border-[#edf0ea] pt-4 text-xs font-medium text-[#9b5c4d] hover:text-[#7e3f34]">Sign out</button></section>
+                  <section className="rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-6">
+                    <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-2xl bg-[#f3f5ee] text-[#66836d]"><ShieldCheck size={18} /></span><div><h2 className="font-heading text-base font-semibold text-[#314c35]">Account settings</h2><p className="mt-0.5 text-xs text-[#89978e]">Signed in securely with Supabase.</p></div></div>
+                    <form onSubmit={(event) => { event.preventDefault(); setPasswordMessage(''); passwordMutation.mutate() }} className="mt-5 border-t border-[#edf0ea] pt-4"><label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">New password<input type="password" minLength={8} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="At least 8 characters" className={inputClass} /></label><button type="submit" disabled={passwordMutation.isPending || newPassword.length < 8} className="mt-3 h-10 rounded-full border border-[#dfe7de] px-4 text-xs font-semibold text-[#43634e] transition hover:bg-[#f5f8f3] disabled:opacity-50">{passwordMutation.isPending ? 'Updating…' : 'Update password'}</button>{passwordMutation.isError && <p role="alert" className="mt-2 text-xs text-[#9b5140]">{passwordMutation.error.message}</p>}{passwordMessage && <p role="status" className="mt-2 text-xs text-[#4d805d]">{passwordMessage}</p>}</form>
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#edf0ea] pt-4">
+                      <button type="button" onClick={signOut} className="text-xs font-medium text-[#5d7165] hover:text-[#2c4934]">Sign out</button>
+                      <button type="button" onClick={requestDeleteAccount} disabled={deleteAccountMutation.isPending} className="inline-flex items-center gap-1.5 rounded-full border border-[#eadbd6] px-3.5 py-2 text-xs font-semibold text-[#9b5140] transition hover:bg-[#fff1ed] disabled:opacity-60"><Trash2 size={13} />{deleteAccountMutation.isPending ? 'Deleting…' : 'Delete account'}</button>
+                    </div>
+                    {hasBlockingOrders && !deleteError && <p role="status" className="mt-3 rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-[11px] leading-5 text-[#9b5140]">You have an ongoing order being prepared or out for delivery. Account deletion is unavailable until it is completed.</p>}
+                    {deleteError && <p role="alert" className="mt-3 rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs leading-5 text-[#9b5140]">{deleteError}</p>}
+                  </section>
                   {profile.isAdmin && <section className="rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-6"><p className="text-xs font-medium uppercase tracking-[.13em] text-[#83a18d]">Admin tools</p><h2 className="mt-1 font-heading text-base font-semibold text-[#314c35]">Store management</h2><p className="mt-1 text-xs leading-5 text-[#89978e]">Manage drinks, orders, and storefront settings.</p><div className="mt-4 grid gap-2"><a href="/admin" className="rounded-xl border border-[#e8ece5] px-3.5 py-3 text-xs font-semibold text-[#43634e] transition hover:bg-[#f6f8f4]">Manage drinks</a><a href="/admin/orders" className="rounded-xl border border-[#e8ece5] px-3.5 py-3 text-xs font-semibold text-[#43634e] transition hover:bg-[#f6f8f4]">View incoming orders</a><a href="/admin/settings" onClick={(event) => { event.preventDefault(); window.location.assign('/admin/settings') }} className="rounded-xl border border-[#e8ece5] px-3.5 py-3 text-xs font-semibold text-[#43634e] transition hover:bg-[#f6f8f4]">Store settings</a></div></section>}
                 </aside>
               </div>}
       </main>
+      {deleteDialogOpen && profile && (
+        <div
+          className="confirm-dialog-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setDeleteDialogOpen(false)
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-dialog-title"
+            className="confirm-dialog-panel"
+          >
+            {deleteStep === 1 ? (
+              <>
+                <span className="confirm-dialog-icon"><Trash2 size={21} /></span>
+                <p className="confirm-dialog-eyebrow">Wait a second</p>
+                <h2 id="delete-account-dialog-title">Keep your account?</h2>
+                <p id="delete-account-dialog-description">
+                  If you just need a break, you can sign out instead and keep everything saved for next time.
+                </p>
+
+                <ul className="mt-4 grid gap-2 rounded-2xl border border-[#e9ece5] bg-[#f8faf7] p-3.5 text-xs text-[#526b5b]">
+                  <li className="flex items-center gap-2.5">
+                    <MapPin size={14} className="shrink-0 text-[#438666]" />
+                    <span>{profile.neighborhood ? `Saved address (${profile.neighborhood})` : 'Saved delivery details'}</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <Heart size={14} className="shrink-0 text-[#438666]" />
+                    <span>{profile.favoriteCount} saved {profile.favoriteCount === 1 ? 'favorite' : 'favorites'}</span>
+                  </li>
+                  <li className="flex items-center gap-2.5">
+                    <PackageCheck size={14} className="shrink-0 text-[#438666]" />
+                    <span>{orderCountQuery.data ?? 0} past {(orderCountQuery.data ?? 0) === 1 ? 'order' : 'orders'} for quick reorder</span>
+                  </li>
+                  {cartCount > 0 && (
+                    <li className="flex items-center gap-2.5">
+                      <ShoppingBag size={14} className="shrink-0 text-[#438666]" />
+                      <span>{cartCount} {cartCount === 1 ? 'drink' : 'drinks'} currently in your bag</span>
+                    </li>
+                  )}
+                </ul>
+
+                <div className="mt-5 grid gap-2">
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => setDeleteDialogOpen(false)}
+                    className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#176b3a] px-5 text-xs font-semibold text-white transition hover:bg-[#12542e]"
+                  >
+                    Keep my account
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteDialogOpen(false)
+                      signOut()
+                    }}
+                    className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full border border-[#dfe7de] px-5 text-xs font-semibold text-[#43634e] transition hover:bg-[#f5f8f3]"
+                  >
+                    <LogOut size={13} />
+                    Sign out instead
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteStep(2)}
+                    className="mt-1 py-1.5 text-[11px] font-medium text-[#89978e] transition hover:text-[#9b5140]"
+                  >
+                    Continue to delete account
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <span className="confirm-dialog-icon"><Trash2 size={21} /></span>
+                <p className="confirm-dialog-eyebrow">Step 2 of 2 · Permanent action</p>
+                <h2 id="delete-account-dialog-title">Before you go…</h2>
+                <p id="delete-account-dialog-description">
+                  Deleting your account permanently wipes your profile, saved bag, favorites, and order history. This cannot be undone.
+                </p>
+
+                <fieldset className="mt-4">
+                  <legend className="mb-2 text-[11px] font-medium text-[#5d7165]">Why are you leaving? (optional)</legend>
+                  <div className="flex flex-wrap gap-1.5">
+                    {deleteReasons.map((reason) => {
+                      const selected = deleteReason === reason
+                      return (
+                        <button
+                          key={reason}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setDeleteReason(selected ? '' : reason)}
+                          className={`rounded-full border px-3 py-1.5 text-[11px] font-medium transition ${
+                            selected
+                              ? 'border-[#438666] bg-[#e6f2e7] text-[#205b39]'
+                              : 'border-[#e5e9e2] bg-white text-[#62766b] hover:bg-[#f7faf6]'
+                          }`}
+                        >
+                          {reason}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </fieldset>
+
+                <div className="confirm-dialog-actions mt-5">
+                  <button
+                    type="button"
+                    onClick={() => setDeleteStep(1)}
+                    className="confirm-dialog-keep"
+                  >
+                    Go back
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleteAccountMutation.isPending}
+                    onClick={() => {
+                      setDeleteError('')
+                      setDeleteDialogOpen(false)
+                      deleteAccountMutation.mutate()
+                    }}
+                    className="confirm-dialog-confirm disabled:opacity-60"
+                  >
+                    {deleteAccountMutation.isPending ? 'Deleting…' : 'Delete account'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
       <FloatingNav active="profile" />
     </div>
   </div>
