@@ -90,8 +90,11 @@ export default function CartPage() {
                 <div className="my-4 border-t border-dashed border-[#e5e9e2]" />
                 <div className="flex justify-between text-sm font-semibold text-[#314c35]"><span>Total</span><span>{currency(subtotal)}</span></div>
                 <p className="mt-3 text-[11px] leading-5 text-[#94a098]">Delivery details are confirmed during checkout.</p>
-                <button type="button" onClick={() => setContactSheetOpen(true)} className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full border border-[#dce7dd] text-xs font-semibold text-[#28734b] transition hover:bg-[#f1f6f1]"><Phone size={14} />Call the store</button>
-                {canOrder ? <a href="/checkout" className="mt-5 flex h-11 w-full items-center justify-center rounded-full bg-[#176b3a] text-xs font-semibold text-white transition hover:bg-[#12542e]">Continue to checkout</a> : <button type="button" disabled className="mt-5 flex h-11 w-full cursor-not-allowed items-center justify-center rounded-full bg-[#e5ece4] text-xs font-semibold text-[#78907d]">Store is closed</button>}
+                <div className="mt-4 flex items-center gap-2">
+                    <a href="/#menu" className="flex h-12 shrink-0 items-center justify-center rounded-full border border-[#dce7dd] px-4 text-xs font-semibold text-[#28734b] transition hover:bg-[#f1f6f1]">Shop more</a>
+                    <button type="button" onClick={() => setContactSheetOpen(true)} aria-label="Call the store" title="Call the store" className="grid size-12 shrink-0 place-items-center rounded-full border border-[#dce7dd] text-[#28734b] transition hover:bg-[#f1f6f1]"><Phone size={18} /></button>
+                    {canOrder ? <a href="/checkout" className="flex h-12 flex-1 items-center justify-center rounded-full bg-[#176b3a] px-3 text-sm font-semibold text-white transition hover:bg-[#12542e]">Continue to checkout</a> : <button type="button" disabled className="flex h-12 flex-1 cursor-not-allowed items-center justify-center rounded-full bg-[#e5ece4] px-3 text-sm font-semibold text-[#78907d]">Store is closed</button>}
+                </div>
               </aside>
             </div>}
         </main>

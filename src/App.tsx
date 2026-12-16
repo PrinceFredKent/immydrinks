@@ -4,6 +4,7 @@ import { AnimatePresence, m, useReducedMotion } from 'motion/react'
 import {
   ArrowDownUp,
   ArrowRight,
+  Check,
   Citrus,
   CupSoda,
   Heart,
@@ -172,6 +173,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   const [packagingSelections, setPackagingSelections] = useState<Record<number, string>>({})
   const [detailPackaging, setDetailPackaging] = useState('')
   const [detailQuantity, setDetailQuantity] = useState(1)
+  const [detailAddState, setDetailAddState] = useState<'ready' | 'added' | 'view'>('ready')
   const [detailScrolled, setDetailScrolled] = useState(false)
   const [detailHeaderPinned, setDetailHeaderPinned] = useState(false)
   const [compactButtonWidth, setCompactButtonWidth] = useState(0)
@@ -180,6 +182,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   const [cardImageDirections, setCardImageDirections] = useState<Record<number, 1 | -1>>({})
   const shouldReduceMotion = useReducedMotion()
   const pushedDetailHistoryRef = useRef(false)
+  const detailAddLockedRef = useRef(false)
   const cardSwipeRef = useRef<{ drinkId: number; startX: number; startY: number; swiped: boolean } | null>(null)
   const cardSwipeSuppressedRef = useRef(false)
   const detailHeroSwipeRef = useRef<{ startX: number; startY: number; swiped: boolean } | null>(null)
@@ -295,8 +298,14 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   useLayoutEffect(() => {
     if (!detailScrolled) return
     const contentWidth = addButtonContentRef.current?.getBoundingClientRect().width ?? 0
-    if (contentWidth) setCompactButtonWidth(Math.min(Math.ceil(contentWidth + 40), window.innerWidth - 40))
-  }, [detailFlavor, detailPackaging, detailQuantity, detailScrolled, detailSize, selectedDrink?.id])
+    if (contentWidth) setCompactButtonWidth(Math.min(Math.ceil(contentWidth + 40), window.innerWidth - 140))
+  }, [detailAddState, detailFlavor, detailPackaging, detailQuantity, detailScrolled, detailSize, selectedDrink?.id])
+
+  useEffect(() => {
+    if (detailAddState !== 'added') return
+    const timer = window.setTimeout(() => setDetailAddState('view'), 650)
+    return () => window.clearTimeout(timer)
+  }, [detailAddState])
 
   function openDrinkDetails(drink: Drink) {
     if (detailsScrollRef.current) detailsScrollRef.current.scrollTop = 0
@@ -312,6 +321,8 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
     setDetailHeaderPinned(false)
     setDetailImageDirection(1)
     setDetailDragY(0)
+    detailAddLockedRef.current = false
+    setDetailAddState('ready')
     setDetailSize(sizeSelections[drink.id] ?? 'standard')
     setDetailFlavor(flavorSelections[drink.id] ?? '')
     setDetailPackaging(packagingSelections[drink.id] ?? '')
@@ -343,7 +354,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   }
 
   function addDetailsToBag() {
-    if (!selectedDrink || !canOrder) return
+    if (!selectedDrink || !canOrder || detailAddLockedRef.current || detailAddState !== 'ready') return
     if (selectedDrink.flavors?.length && !detailFlavor) {
       flavorOptionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
@@ -352,12 +363,23 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
       packagingOptionsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
+    detailAddLockedRef.current = true
     hapticSuccess()
     for (let index = 0; index < detailQuantity; index += 1) {
       addToCart(selectedDrink.id, selectedDrink.has_sizes ? detailSize : null, detailFlavor || null, detailPackaging || null)
     }
-    pushedDetailHistoryRef.current = false
+    setDetailAddState('added')
+  }
+
+  function viewBagFromDetails() {
     window.history.pushState({}, '', '/cart')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }
+
+  function shopMoreFromDetails() {
+    pushedDetailHistoryRef.current = false
+    setSelectedDrink(null)
+    window.history.pushState({}, '', '/#menu')
     window.dispatchEvent(new PopStateEvent('popstate'))
   }
 
@@ -822,9 +844,16 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
               {relatedDrinks.length > 0 && <section className="mt-6 border-t border-[#e7ebe3] pt-4"><div className="mb-3 flex items-end justify-between gap-2"><div><p className="text-[10px] font-semibold uppercase tracking-[.14em] text-[#83a18d]">You may also like</p><h3 className="mt-1 font-heading text-base font-semibold text-[#314c35]">Related drinks</h3></div><span className="text-[10px] text-[#9aa69e]">Tap to view</span></div><div className="grid grid-cols-2 gap-3">{relatedDrinks.map((drink) => <button key={drink.id} type="button" onClick={() => openDrinkDetails(drink)} className="min-w-0 text-left"><span className={`block aspect-[1.45] overflow-hidden rounded-xl ${drink.color}`}>{drink.image_path && <DrinkImage path={drink.image_path} alt="" className="h-full w-full object-cover" />}</span><span className="mt-1.5 block truncate text-xs font-semibold text-[#314c35]">{drink.name}</span><span className="mt-0.5 block text-[10px] text-[#71857a]">From {formatPrice(drink.price_ugx)}</span></button>)}</div></section>}
               </div>
             </div>
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-5 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
-              <m.button whileTap={{ scale: 0.97 }} type="button" disabled={!canOrder || needsFlavorSelection || needsPackagingSelection} aria-label={!canOrder ? 'Ordering unavailable while the store is closed' : needsFlavorSelection ? `Choose a flavor for ${selectedDrink.name} above before adding it to your bag` : needsPackagingSelection ? `Choose a bottle option for ${selectedDrink.name} above before adding it to your bag` : `Add ${detailQuantity} ${selectedDrink.name} to bag for ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null) * detailQuantity)}`} title={!canOrder ? 'Ordering is unavailable while the store is closed.' : needsFlavorSelection ? 'Select a flavor above, then add this drink to your bag.' : needsPackagingSelection ? 'Select a bottle option above, then add this drink to your bag.' : undefined} onClick={addDetailsToBag} style={detailScrolled && compactButtonWidth ? { width: `${compactButtonWidth}px` } : undefined} className={`pointer-events-auto flex h-12 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full px-5 text-sm font-semibold shadow-[0_10px_28px_rgba(20,70,42,.32)] transition-[width,padding,transform] duration-300 ease-out disabled:cursor-not-allowed disabled:bg-[#a8b9aa] disabled:text-[#536454] disabled:shadow-none ${!canOrder || needsFlavorSelection || needsPackagingSelection ? 'bg-[#a8b9aa] text-[#536454]' : 'bg-[#176b3a] text-white hover:bg-[#12542e]'} ${detailScrolled && compactButtonWidth ? '' : 'w-full'}`}>
-                <span ref={addButtonContentRef} className="inline-flex w-max items-center gap-2"><ShoppingBag size={17} />{!canOrder ? 'Store is closed' : needsFlavorSelection ? 'Choose a flavor above' : needsPackagingSelection ? 'Choose bottle above' : `Add ${detailQuantity} · ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null) * detailQuantity)}`}</span>
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex items-center gap-2 px-5 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
+              <m.button type="button" onClick={shopMoreFromDetails} className="pointer-events-auto flex h-12 shrink-0 items-center justify-center rounded-full border border-[#dce7dd] bg-[#fffefa]/95 px-4 text-xs font-semibold text-[#28734b] shadow-sm backdrop-blur transition hover:bg-white">Shop more</m.button>
+              <m.button whileTap={{ scale: 0.97 }} type="button" disabled={detailAddState === 'added' || (detailAddState === 'ready' && (!canOrder || needsFlavorSelection || needsPackagingSelection))} aria-label={detailAddState === 'view' ? 'View bag' : detailAddState === 'added' ? `${selectedDrink.name} added to bag` : !canOrder ? 'Ordering unavailable while the store is closed' : needsFlavorSelection ? `Choose a flavor for ${selectedDrink.name} above before adding it to your bag` : needsPackagingSelection ? `Choose a bottle option for ${selectedDrink.name} above before adding it to your bag` : `Add ${detailQuantity} ${selectedDrink.name} to bag for ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null) * detailQuantity)}`} title={detailAddState === 'view' ? 'View your bag' : detailAddState === 'ready' && !canOrder ? 'Ordering is unavailable while the store is closed.' : detailAddState === 'ready' && needsFlavorSelection ? 'Select a flavor above, then add this drink to your bag.' : detailAddState === 'ready' && needsPackagingSelection ? 'Select a bottle option above, then add this drink to your bag.' : undefined} onClick={detailAddState === 'view' ? viewBagFromDetails : addDetailsToBag} style={detailScrolled && compactButtonWidth ? { width: `${compactButtonWidth}px` } : undefined} className={`pointer-events-auto flex h-12 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-full px-5 text-sm font-semibold shadow-[0_10px_28px_rgba(20,70,42,.32)] transition-[width,padding,transform] duration-300 ease-out disabled:cursor-not-allowed disabled:bg-[#a8b9aa] disabled:text-[#536454] disabled:shadow-none ${detailAddState === 'view' || canOrder ? 'bg-[#176b3a] text-white hover:bg-[#12542e]' : 'bg-[#a8b9aa] text-[#536454]'} ${detailScrolled && compactButtonWidth ? '' : 'flex-1'}`}>
+                <span ref={addButtonContentRef} aria-live="polite" className="inline-flex w-max items-center gap-2">
+                  <AnimatePresence mode="wait" initial={false}>
+                    {detailAddState === 'added' ? <m.span key="added" initial={{ opacity: 0, scale: 0.7 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.7 }}><Check size={19} strokeWidth={3} /></m.span>
+                      : detailAddState === 'view' ? <m.span key="view" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} className="inline-flex items-center gap-2"><ShoppingBag size={17} />View bag</m.span>
+                        : <m.span key="add" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} className="inline-flex items-center gap-2"><ShoppingBag size={17} />{!canOrder ? 'Store is closed' : needsFlavorSelection ? 'Choose a flavor above' : needsPackagingSelection ? 'Choose bottle above' : `Add ${detailQuantity} · ${formatPrice(getDrinkPrice(selectedDrink, selectedDrink.has_sizes ? detailSize : null, detailPackaging || null) * detailQuantity)}`}</m.span>}
+                  </AnimatePresence>
+                </span>
               </m.button>
             </div>
               </m.section>
