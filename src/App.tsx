@@ -176,12 +176,14 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   const [detailHeaderPinned, setDetailHeaderPinned] = useState(false)
   const [compactButtonWidth, setCompactButtonWidth] = useState(0)
   const [detailImageDirection, setDetailImageDirection] = useState<1 | -1>(1)
+  const [detailDragY, setDetailDragY] = useState(0)
   const [cardImageDirections, setCardImageDirections] = useState<Record<number, 1 | -1>>({})
   const shouldReduceMotion = useReducedMotion()
   const pushedDetailHistoryRef = useRef(false)
   const cardSwipeRef = useRef<{ drinkId: number; startX: number; startY: number; swiped: boolean } | null>(null)
   const cardSwipeSuppressedRef = useRef(false)
   const detailHeroSwipeRef = useRef<{ startX: number; startY: number; swiped: boolean } | null>(null)
+  const detailDismissSwipeRef = useRef<{ startX: number; startY: number; startTime: number; startedAtTop: boolean; dragging: boolean; lastY: number } | null>(null)
   const detailsScrollRef = useRef<HTMLDivElement>(null)
   const detailsHeroRef = useRef<HTMLDivElement>(null)
   const addButtonContentRef = useRef<HTMLSpanElement>(null)
@@ -309,6 +311,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
     setDetailScrolled(false)
     setDetailHeaderPinned(false)
     setDetailImageDirection(1)
+    setDetailDragY(0)
     setDetailSize(sizeSelections[drink.id] ?? 'standard')
     setDetailFlavor(flavorSelections[drink.id] ?? '')
     setDetailPackaging(packagingSelections[drink.id] ?? '')
@@ -359,6 +362,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   }
 
   function closeDrinkDetails() {
+    setDetailDragY(0)
     if (pushedDetailHistoryRef.current) {
       pushedDetailHistoryRef.current = false
       window.history.back()
@@ -475,6 +479,13 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                 const imagePath = getDrinkImagePath(drink, selectedFlavor, drink.has_sizes ? selectedSize : null, selectedPackaging || null)
                 const count = cartLines.filter((line) => line.drinkId === drink.id).reduce((sum, line) => sum + line.quantity, 0)
                 const selectedCount = cartLines.find((line) => line.drinkId === drink.id && (line.size ?? (drink.has_sizes ? 'standard' : null)) === (drink.has_sizes ? selectedSize : null) && (line.flavor ?? '') === selectedFlavor && (line.packaging ?? '') === selectedPackaging)?.quantity ?? 0
+                const swipeOptions = getPrimarySwipeOptions(drink)
+                const currentSwipeValue = swipeOptions?.kind === 'flavor'
+                  ? selectedFlavor
+                  : swipeOptions?.kind === 'packaging'
+                    ? selectedPackaging
+                    : selectedSize
+                const activeSwipeIndex = swipeOptions ? swipeOptions.values.indexOf(currentSwipeValue) : -1
                 return <m.article
                   key={drink.id}
                   initial={{ opacity: 0, y: 18, scale: 0.98 }}
@@ -530,8 +541,18 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                       )}
                     </AnimatePresence>
                     <button type="button" onClick={() => { if (cardSwipeSuppressedRef.current) return; openDrinkDetails(drink) }} className="absolute inset-0 z-0" aria-label={`View ${drink.name} details`} />
-                    {drink.tag && <span className="pointer-events-none absolute left-2.5 top-2.5 z-[1] rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-semibold text-[#397956] shadow-sm backdrop-blur">{drink.tag}</span>}
-                    <m.button whileTap={{ scale: 0.85 }} type="button" disabled={!favoritesReady || savingFavoriteId !== null} onClick={() => void toggleFavorite(drink.id)} aria-label={favoriteIds.includes(drink.id) ? `Remove ${drink.name} from favorites` : `Add ${drink.name} to favorites`} aria-pressed={favoriteIds.includes(drink.id)} title={favoriteIds.includes(drink.id) ? 'Remove from favorites' : 'Add to favorites'} className={`absolute right-2.5 top-2.5 z-10 grid size-9 place-items-center rounded-full shadow-md transition disabled:cursor-wait disabled:opacity-70 ${favoriteIds.includes(drink.id) ? 'bg-[#fff7f2] text-[#c94d55]' : 'bg-white/95 text-[#526b5b] hover:text-[#c94d55]'}`}><Heart size={17} fill={favoriteIds.includes(drink.id) ? 'currentColor' : 'none'} /></m.button>
+                    {drink.tag && <span className="liquid-glass-badge pointer-events-none absolute left-2.5 top-2.5 z-[1] rounded-full px-2.5 py-1 text-[10px] font-semibold">{drink.tag}</span>}
+                    <m.button whileTap={{ scale: 0.85 }} type="button" disabled={!favoritesReady || savingFavoriteId !== null} onClick={() => void toggleFavorite(drink.id)} aria-label={favoriteIds.includes(drink.id) ? `Remove ${drink.name} from favorites` : `Add ${drink.name} to favorites`} aria-pressed={favoriteIds.includes(drink.id)} title={favoriteIds.includes(drink.id) ? 'Remove from favorites' : 'Add to favorites'} className={`absolute right-2.5 top-2.5 z-10 grid size-9 place-items-center rounded-full transition disabled:cursor-wait disabled:opacity-70 ${favoriteIds.includes(drink.id) ? 'liquid-glass-badge-fav' : 'liquid-glass-badge hover:text-[#ff9aa0]'}`}><Heart size={17} fill={favoriteIds.includes(drink.id) ? 'currentColor' : 'none'} /></m.button>
+                    {swipeOptions && swipeOptions.values.length > 1 && (
+                      <div aria-hidden="true" className="liquid-glass-badge pointer-events-none absolute bottom-2.5 left-2.5 z-[1] flex items-center gap-1 rounded-full px-2 py-1.5">
+                        {swipeOptions.values.map((option, optionIndex) => (
+                          <span
+                            key={option}
+                            className={`h-1.5 rounded-full transition-all duration-200 ${optionIndex === activeSwipeIndex ? 'w-3 bg-white' : 'w-1.5 bg-white/45'}`}
+                          />
+                        ))}
+                      </div>
+                    )}
                     {!needsOptionsModal && selectedCount > 0 ? (
                       <m.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="absolute bottom-2.5 right-2.5 z-10 inline-flex h-9 items-center gap-1 rounded-full bg-[#176b3a] px-1 text-white shadow-md">
                         <m.button
@@ -569,7 +590,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                           hapticSuccess()
                           addToCart(drink.id, drink.has_sizes ? selectedSize : null)
                         }
-                      }} className="absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full bg-white text-[#176b3a] shadow-md transition hover:bg-[#176b3a] hover:text-white disabled:cursor-not-allowed disabled:bg-[#e1e6e1] disabled:text-[#8b978c] disabled:shadow-none disabled:hover:bg-[#e1e6e1]" aria-label={canOrder ? drink.flavors?.length ? `Choose a flavor of ${drink.name}` : hasPackaging ? `Choose bottle option for ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag` : 'Ordering unavailable while the store is closed'}><Plus size={18} /></m.button>
+                      }} className={`absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full transition disabled:cursor-not-allowed disabled:bg-[#e1e6e1]/75 disabled:text-[#5c6b5f] disabled:shadow-none ${canOrder ? 'liquid-glass-badge hover:bg-[#176b3a]/80 hover:text-white' : ''}`} aria-label={canOrder ? drink.flavors?.length ? `Choose a flavor of ${drink.name}` : hasPackaging ? `Choose bottle option for ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag` : 'Ordering unavailable while the store is closed'}><Plus size={18} /></m.button>
                     )}
                   </div>
                   <div className="flex flex-1 flex-col px-1 pb-1 pt-3">
@@ -643,28 +664,73 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                 aria-modal="true"
                 aria-labelledby="drink-detail-title"
                 initial={{ opacity: 0.75, y: 40 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 48 }}
-                transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-                drag="y"
-                dragConstraints={{ top: 0, bottom: 0 }}
-                dragElastic={{ top: 0, bottom: 0.35 }}
-                onDragEnd={(_event, info) => {
-                  const atTop = (detailsScrollRef.current?.scrollTop ?? 0) <= 2
-                  if (atTop && (info.offset.y > 110 || info.velocity.y > 500)) {
-                    hapticTick()
-                    closeDrinkDetails()
-                  }
-                }}
+                animate={{ opacity: 1, y: detailDragY }}
+                exit={{ opacity: 0, y: 120 }}
+                transition={detailDragY > 0 ? { duration: 0 } : { type: 'spring', stiffness: 360, damping: 32 }}
                 className="relative z-[1] flex h-[94dvh] max-h-[94dvh] w-full max-w-[680px] flex-col overflow-hidden rounded-t-[22px] bg-[#fffbf4] shadow-2xl md:h-full md:max-h-full md:max-w-[480px] md:rounded-none md:rounded-l-[24px]"
               >
-            <div ref={detailsScrollRef} onScroll={(event) => {
-              const scrollTop = event.currentTarget.scrollTop
-              const pinned = scrollTop >= (detailsHeroRef.current?.offsetHeight ?? 300) - 72
-              const hasScrolled = scrollTop > 32
-              setDetailScrolled((current) => current === hasScrolled ? current : hasScrolled)
-              setDetailHeaderPinned((current) => current === pinned ? current : pinned)
-            }} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+104px)]">
+            <div
+              ref={detailsScrollRef}
+              onScroll={(event) => {
+                const scrollTop = event.currentTarget.scrollTop
+                const pinned = scrollTop >= (detailsHeroRef.current?.offsetHeight ?? 300) - 72
+                const hasScrolled = scrollTop > 32
+                setDetailScrolled((current) => current === hasScrolled ? current : hasScrolled)
+                setDetailHeaderPinned((current) => current === pinned ? current : pinned)
+              }}
+              onTouchStart={(event) => {
+                const touch = event.touches[0]
+                if (!touch) return
+                const atTop = (detailsScrollRef.current?.scrollTop ?? 0) <= 2
+                detailDismissSwipeRef.current = {
+                  startX: touch.clientX,
+                  startY: touch.clientY,
+                  startTime: Date.now(),
+                  startedAtTop: atTop,
+                  dragging: false,
+                  lastY: touch.clientY,
+                }
+              }}
+              onTouchMove={(event) => {
+                const gesture = detailDismissSwipeRef.current
+                const touch = event.touches[0]
+                if (!gesture || !touch || !gesture.startedAtTop) return
+                const dy = touch.clientY - gesture.startY
+                const dx = touch.clientX - gesture.startX
+                const atTop = (detailsScrollRef.current?.scrollTop ?? 0) <= 2
+                if (!gesture.dragging) {
+                  if (atTop && dy > 10 && dy > Math.abs(dx) * 1.25) {
+                    gesture.dragging = true
+                  } else if (Math.abs(dx) > 12 || dy < -6) {
+                    gesture.startedAtTop = false
+                    return
+                  }
+                }
+                if (gesture.dragging) {
+                  gesture.lastY = touch.clientY
+                  setDetailDragY(Math.max(0, dy))
+                }
+              }}
+              onTouchEnd={() => {
+                const gesture = detailDismissSwipeRef.current
+                detailDismissSwipeRef.current = null
+                if (!gesture || !gesture.dragging) return
+                const dy = gesture.lastY - gesture.startY
+                const elapsed = Math.max(1, Date.now() - gesture.startTime)
+                const velocity = dy / elapsed
+                if (dy > 90 || (dy > 45 && velocity > 0.45)) {
+                  hapticTick()
+                  closeDrinkDetails()
+                } else {
+                  setDetailDragY(0)
+                }
+              }}
+              onTouchCancel={() => {
+                detailDismissSwipeRef.current = null
+                setDetailDragY(0)
+              }}
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[calc(env(safe-area-inset-bottom)+104px)]"
+            >
               <div
                 ref={detailsHeroRef}
                 className="relative h-[64dvh] min-h-[280px] max-h-[600px] w-full shrink-0 touch-pan-y overflow-hidden bg-[#203a2b] sm:h-[52dvh] sm:max-h-[520px] md:h-[310px] md:min-h-0"
@@ -709,8 +775,29 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                   })()}
                 </AnimatePresence>
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/70 via-black/5 to-black/10" />
-                <button type="button" onClick={closeDrinkDetails} aria-label="Close details" className="absolute right-4 top-4 z-10 grid size-10 place-items-center rounded-full bg-white/90 text-[#40574a] shadow-sm transition-transform hover:rotate-90"><X size={18} /></button>
-                {selectedDrink.tag && <span className="absolute bottom-[76px] left-4 z-10 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-semibold text-[#397956] shadow-sm">{selectedDrink.tag}</span>}
+                <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-2.5 z-10 h-1 w-10 -translate-x-1/2 rounded-full bg-white/60 backdrop-blur-sm md:hidden" />
+                <button type="button" onClick={closeDrinkDetails} aria-label="Close details" className="liquid-glass-badge absolute right-4 top-4 z-10 grid size-10 place-items-center rounded-full transition-transform hover:rotate-90"><X size={18} /></button>
+                {selectedDrink.tag && <span className="liquid-glass-badge absolute bottom-[76px] left-4 z-10 rounded-full px-3 py-1.5 text-[11px] font-semibold">{selectedDrink.tag}</span>}
+                {(() => {
+                  const detailSwipeOptions = getPrimarySwipeOptions(selectedDrink)
+                  if (!detailSwipeOptions || detailSwipeOptions.values.length < 2) return null
+                  const detailCurrent = detailSwipeOptions.kind === 'flavor'
+                    ? detailFlavor
+                    : detailSwipeOptions.kind === 'packaging'
+                      ? detailPackaging
+                      : detailSize
+                  const detailActiveIndex = detailSwipeOptions.values.indexOf(detailCurrent)
+                  return (
+                    <div aria-hidden="true" className="liquid-glass-badge pointer-events-none absolute bottom-5 right-4 z-10 flex items-center gap-1 rounded-full px-2.5 py-1.5">
+                      {detailSwipeOptions.values.map((option, optionIndex) => (
+                        <span
+                          key={option}
+                          className={`h-1.5 rounded-full transition-all duration-200 ${optionIndex === detailActiveIndex ? 'w-3.5 bg-white' : 'w-1.5 bg-white/45'}`}
+                        />
+                      ))}
+                    </div>
+                  )
+                })()}
                 <div className="absolute inset-x-4 bottom-4 z-10 flex flex-col">
                   <p className="truncate text-[10px] font-semibold uppercase tracking-[.16em] text-white/85">{selectedDrink.category}</p>
                   <h2 id="drink-detail-title" className="mt-1 truncate font-heading text-2xl font-semibold tracking-[-.04em] text-white sm:text-3xl">{selectedDrink.name}</h2>
