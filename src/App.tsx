@@ -897,11 +897,18 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
               className="fixed bottom-[88px] left-1/2 z-40 flex w-[min(92vw,440px)] -translate-x-1/2 items-center justify-between rounded-2xl bg-[#214b31] px-4 py-3 text-white shadow-xl sm:bottom-24"
             >
               <div><p className="text-xs font-medium">{cartCount} {cartCount === 1 ? 'drink' : 'drinks'} in your bag</p><p className="mt-0.5 text-[11px] text-white/65">{formatPrice(cartTotal)}</p></div>
-              <span className="relative flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#214b31]">
-                <m.svg key={previewCountdown} aria-hidden="true" viewBox="0 0 100 48" className="pointer-events-none absolute -inset-1 h-[calc(100%+8px)] w-[calc(100%+8px)] overflow-visible text-white">
-                  <m.rect x="1" y="1" width="98" height="46" rx="23" pathLength="100" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="100 100" initial={{ strokeDashoffset: 0 }} animate={{ strokeDashoffset: 100 }} transition={{ duration: shouldReduceMotion ? 0 : 5, ease: 'linear' }} />
-                </m.svg>
-                View bag <ArrowRight size={14} />
+              <span className="relative flex items-center gap-2 overflow-hidden rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#214b31]">
+                <span className="relative z-0 inline-flex items-center gap-2">View bag <ArrowRight size={14} /></span>
+                <m.span
+                  key={previewCountdown}
+                  aria-hidden="true"
+                  initial={{ clipPath: 'inset(0% 0% 0% 0%)' }}
+                  animate={{ clipPath: 'inset(0% 100% 0% 0%)' }}
+                  transition={{ duration: shouldReduceMotion ? 0 : 5, ease: 'linear' }}
+                  className="absolute inset-0 z-10 flex items-center justify-center gap-2 rounded-full bg-[#176b3a] text-white"
+                >
+                  View bag <ArrowRight size={14} />
+                </m.span>
               </span>
             </m.a>
           )}
