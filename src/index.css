@@ -671,13 +671,16 @@
 .admin-completed-order { background: #f7faf6; }
 .store-call-sheet-overlay { position: fixed; inset: 0; z-index: 80; display: flex; align-items: flex-end; justify-content: center; background: rgb(13 24 17 / 52%); padding: 1rem 1rem 0; animation: call-sheet-fade .18s ease-out both; }
 .store-call-sheet-panel { width: min(100%, 32rem); border: 1px solid #e5e9e2; border-bottom: 0; border-radius: 1.5rem 1.5rem 0 0; background: #fffbf4; padding: 1rem 1.25rem max(1.5rem, env(safe-area-inset-bottom)); box-shadow: 0 -16px 48px rgb(16 36 23 / 18%); animation: call-sheet-rise .24s cubic-bezier(.2,.7,.25,1) both; }
+.theme-sheet-overlay { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; justify-content: center; background: rgb(13 24 17 / 52%); padding: 1rem 1rem 0; animation: call-sheet-fade .18s ease-out both; }
+.theme-sheet-panel { position: relative; width: min(100%, 32rem); border: 1px solid #e5e9e2; border-bottom: 0; border-radius: 1.5rem 1.5rem 0 0; background: #fffbf4; padding: 1rem 1.25rem max(1.5rem, env(safe-area-inset-bottom)); box-shadow: 0 -16px 48px rgb(16 36 23 / 18%); animation: call-sheet-rise .24s cubic-bezier(.2,.7,.25,1) both; }
 @keyframes call-sheet-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes call-sheet-rise { from { transform: translateY(24px); opacity: .7; } to { transform: translateY(0); opacity: 1; } }
 
-@media (prefers-color-scheme: dark) {
-  :root { color-scheme: dark; }
-  html, body { background-color: #111a14 !important; color: #e3ece4; }
-  html { background: #111a14; }
+:root[data-color-mode='dark'] {
+  color-scheme: dark;
+  background-color: #111a14;
+  color: #e3ece4;
+  body { background-color: #111a14 !important; color: #e3ece4; }
   .admin-notifications-page { background: #111a14 !important; color: #e3ece4 !important; }
   .admin-notifications-panel { background: #1a261e !important; border-color: #33463a !important; }
   .admin-notification-day { border-color: #33463a !important; }
@@ -803,4 +806,6 @@
     color: #8cbd98 !important;
   }
   .confirmation-hero > p { color: #a9b9ad !important; }
+  .theme-sheet-panel { border-color: #33463a; background: #1a261e; color: #e3ece4; }
+  .theme-sheet-panel h2 { color: #e3ece4; }
 }

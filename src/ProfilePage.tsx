@@ -5,6 +5,7 @@ import FloatingNav from '@/components/FloatingNav'
 import { useCartStore } from '@/lib/cart'
 import { supabase } from '@/lib/supabase'
 import StreetSelector from '@/components/StreetSelector'
+import ThemePreferenceControl from '@/components/ThemePreferenceControl'
 
 const deleteReasons = [
   'Taking a break',
@@ -283,6 +284,11 @@ export default function ProfilePage() {
                   <section className="rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-6"><p className="text-xs font-medium uppercase tracking-[.13em] text-[#83a18d]">Order activity</p><h2 className="mt-1 font-heading text-base font-semibold text-[#314c35]">Your orders</h2><p className="mt-1 text-xs leading-5 text-[#89978e]">Check order progress and review your previous purchases.</p><a href="/orders" className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#176b3a] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#12542e]">View my orders <ArrowLeft size={13} className="rotate-180" /></a></section>
                   <section className="rounded-[24px] border border-[#e9ece5] bg-white p-5 sm:p-6">
                     <div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-2xl bg-[#f3f5ee] text-[#66836d]"><ShieldCheck size={18} /></span><div><h2 className="font-heading text-base font-semibold text-[#314c35]">Account settings</h2><p className="mt-0.5 text-xs text-[#89978e]">Signed in securely with Supabase.</p></div></div>
+                    <div className="mt-5 border-t border-[#edf0ea] pt-4">
+                      <h3 className="text-xs font-semibold text-[#5d7165]">App theme</h3>
+                      <p className="mb-3 mt-1 text-[11px] leading-4 text-[#89978e]">System auto follows your device appearance.</p>
+                      <ThemePreferenceControl />
+                    </div>
                     <form onSubmit={(event) => { event.preventDefault(); setPasswordMessage(''); passwordMutation.mutate() }} className="mt-5 border-t border-[#edf0ea] pt-4"><label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">New password<input type="password" minLength={8} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="At least 8 characters" className={inputClass} /></label><button type="submit" disabled={passwordMutation.isPending || newPassword.length < 8} className="mt-3 h-10 rounded-full border border-[#dfe7de] px-4 text-xs font-semibold text-[#43634e] transition hover:bg-[#f5f8f3] disabled:opacity-50">{passwordMutation.isPending ? 'Updating…' : 'Update password'}</button>{passwordMutation.isError && <p role="alert" className="mt-2 text-xs text-[#9b5140]">{passwordMutation.error.message}</p>}{passwordMessage && <p role="status" className="mt-2 text-xs text-[#4d805d]">{passwordMessage}</p>}</form>
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#edf0ea] pt-4">
                       <button type="button" onClick={signOut} className="text-xs font-medium text-[#5d7165] hover:text-[#2c4934]">Sign out</button>

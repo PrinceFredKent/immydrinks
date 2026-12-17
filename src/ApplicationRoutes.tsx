@@ -3,6 +3,7 @@ import { AnimatePresence, m } from 'motion/react'
 import { supabase } from './lib/supabase'
 import JuiceLoader from './components/JuiceLoader'
 import PullToRefresh from './components/PullToRefresh'
+import ThemeOnboardingSheet from './components/ThemeOnboardingSheet'
 
 const loadApp = () => import('./App.tsx')
 const loadAdminPage = () => import('./AdminPage.tsx')
@@ -178,5 +179,6 @@ export default function ApplicationRoutes() {
         </m.div>
       </AnimatePresence>
     </Suspense>
+    {!isAuthPage && authorized && <ThemeOnboardingSheet />}
   </PullToRefresh>
 }

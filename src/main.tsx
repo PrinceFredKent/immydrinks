@@ -8,6 +8,7 @@ import ApplicationRoutes from './ApplicationRoutes.tsx'
 import AdminNotificationsProvider from './components/AdminNotificationsProvider.tsx'
 import AppInstallBanner from './components/AppInstallBanner.tsx'
 import Snowfall from './components/Snowfall.tsx'
+import { ThemeProvider } from './lib/theme.tsx'
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -31,12 +32,14 @@ createRoot(document.getElementById('root')!).render(
     <QueryClientProvider client={queryClient}>
       <LazyMotion features={domAnimation}>
         <MotionConfig reducedMotion="user">
-          <AdminNotificationsProvider>
-            <CartCloudSync />
-            <AppInstallBanner />
-            <ApplicationRoutes />
-            <Snowfall />
-          </AdminNotificationsProvider>
+          <ThemeProvider>
+            <AdminNotificationsProvider>
+              <CartCloudSync />
+              <AppInstallBanner />
+              <ApplicationRoutes />
+              <Snowfall />
+            </AdminNotificationsProvider>
+          </ThemeProvider>
         </MotionConfig>
       </LazyMotion>
     </QueryClientProvider>
