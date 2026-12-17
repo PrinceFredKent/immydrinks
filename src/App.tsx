@@ -1,6 +1,6 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AnimatePresence, m, useReducedMotion } from 'motion/react'
+import { AnimatePresence, LayoutGroup, m, useReducedMotion } from 'motion/react'
 import {
   ArrowDownUp,
   ArrowRight,
@@ -165,6 +165,8 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search)
   const [sortByPrice, setSortByPrice] = useState(false)
+  const [showCartPreview, setShowCartPreview] = useState(true)
+  const [previewCountdown, setPreviewCountdown] = useState(0)
   const [sizeSelections, setSizeSelections] = useState<Record<number, DrinkSize>>({})
   const [selectedDrink, setSelectedDrink] = useState<Drink | null>(null)
   const [detailSize, setDetailSize] = useState<DrinkSize>('standard')
@@ -307,6 +309,17 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
     return () => window.clearTimeout(timer)
   }, [detailAddState])
 
+  useEffect(() => {
+    if (!cartCount || !showCartPreview) return
+    const timer = window.setTimeout(() => setShowCartPreview(false), 5000)
+    return () => window.clearTimeout(timer)
+  }, [cartCount, previewCountdown, showCartPreview])
+
+  function restartCartPreviewCountdown() {
+    setShowCartPreview(true)
+    setPreviewCountdown((countdown) => countdown + 1)
+  }
+
   function openDrinkDetails(drink: Drink) {
     if (detailsScrollRef.current) detailsScrollRef.current.scrollTop = 0
     hapticTick()
@@ -368,6 +381,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
     for (let index = 0; index < detailQuantity; index += 1) {
       addToCart(selectedDrink.id, selectedDrink.has_sizes ? detailSize : null, detailFlavor || null, detailPackaging || null)
     }
+    restartCartPreviewCountdown()
     setDetailAddState('added')
   }
 
@@ -414,6 +428,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   }, [selectedDrink])
 
   return (
+    <LayoutGroup id="home-cart-preview">
     <div className="min-h-screen bg-[#fffbf4] text-[#26352a]">
       <div className="mx-auto min-h-screen max-w-[1440px] px-5 pb-32 sm:px-8 lg:px-12">
         <header className="flex items-center justify-between gap-3 py-5 sm:py-7">
@@ -428,7 +443,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
             aria-label={isStoreOpen ? 'Store is open' : 'Store is closed'}
             className={`rounded-full px-3 py-1 text-xs font-semibold ${isStoreOpen ? 'bg-[#edf5ec] text-[#4f7758]' : 'bg-[#fff1ed] text-[#9b5140]'}`}
           >
-            {isStoreOpen ? 'Open' : 'Closed'}
+            {isStoreOpen ? 'We’re open' : 'We’re closed'}
           </span>
         </header>
 
@@ -441,6 +456,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
             onQuickAdd={(drink) => {
               hapticSuccess()
               addToCart(drink.id, drink.has_sizes ? sizeSelections[drink.id] ?? 'standard' : null)
+              restartCartPreviewCountdown()
             }}
           />
 
@@ -449,7 +465,10 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
               <div><p className="text-xs font-medium uppercase tracking-[.16em] text-[#81a18e]">Find your favourite</p><h2 className="mt-1 font-heading text-xl font-semibold tracking-tight text-[#2c4934] sm:text-2xl">What are you in the mood for?</h2></div>
               <span className="hidden text-xs text-[#85958c] sm:block">Made fresh, every day</span>
             </div>
-            <div className="flex gap-2 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          </section>
+
+          <div className="sticky top-0 z-30 -mx-5 border-b border-[#e9ece5] bg-[#fffbf4]/95 px-5 py-2 backdrop-blur-xl sm:-mx-8 sm:px-8 lg:-mx-12 lg:px-12">
+            <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {categories.map((category, index) => {
                 const Icon = [CupSoda, Heart, Citrus, Citrus, IceCreamBowl, CupSoda, CupSoda, CupSoda, IceCreamBowl][index] ?? CupSoda
                 const active = activeCategory === category
@@ -470,7 +489,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                 )
               })}
             </div>
-          </section>
+          </div>
 
           <section id="menu" className="mt-7 scroll-mt-6 sm:mt-9">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -485,7 +504,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                     </button>
                   )}
                 </label>
-                <button onClick={() => setSortByPrice((current) => !current)} className={`grid size-10 place-items-center rounded-full border transition ${sortByPrice ? 'border-[#176b3a] bg-[#176b3a] text-white' : 'border-[#e6e8df] bg-white text-[#62766b] hover:bg-[#edf3ee]'}`} aria-label="Sort by price" title="Sort by price"><ArrowDownUp size={16} /></button>
+                <button type="button" onClick={() => setSortByPrice((current) => !current)} className={`grid size-10 place-items-center rounded-full border transition ${sortByPrice ? 'border-[#176b3a] bg-[#176b3a] text-white' : 'border-[#e6e8df] bg-white text-[#62766b] hover:bg-[#edf3ee]'}`} aria-label="Sort by price" aria-pressed={sortByPrice} title={sortByPrice ? 'Sorted by price; click to restore the usual order' : 'Sort by price'}><ArrowDownUp size={16} /></button>
               </div>
             </div>
             {drinksError && <p role="status" className="mb-3 rounded-2xl bg-[#fff3e9] px-4 py-3 text-xs text-[#8b5c35]">We couldn’t load the live menu. Please try again in a moment.</p>}
@@ -510,10 +529,11 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                 const activeSwipeIndex = swipeOptions ? swipeOptions.values.indexOf(currentSwipeValue) : -1
                 return <m.article
                   key={drink.id}
+                  layout="position"
                   initial={{ opacity: 0, y: 18, scale: 0.98 }}
                   whileInView={{ opacity: 1, y: 0, scale: 1 }}
                   viewport={{ once: true, amount: 0.1 }}
-                  transition={{ duration: 0.28, delay: Math.min((index % 4) * 0.035, 0.105), ease: [0.22, 1, 0.36, 1] }}
+                  transition={{ duration: 0.28, delay: Math.min((index % 4) * 0.035, 0.105), ease: [0.22, 1, 0.36, 1], layout: { type: 'spring', stiffness: 360, damping: 32 } }}
                   className="group flex h-full flex-col overflow-hidden rounded-[22px] border border-[#eeeee8] bg-white p-2.5 shadow-[0_4px_18px_rgba(45,71,55,.035)] transition-[box-shadow,transform] hover:-translate-y-1 hover:shadow-[0_12px_30px_rgba(45,71,55,.09)] sm:rounded-[26px] sm:p-3"
                 >
                   <div
@@ -583,6 +603,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                           onClick={() => {
                             hapticTick()
                             setCartQuantity(drink.id, selectedCount - 1, drink.has_sizes ? selectedSize : null)
+                            restartCartPreviewCountdown()
                           }}
                           aria-label={`Remove one ${selectedSize} ${drink.name} from bag`}
                           className="grid size-7 place-items-center rounded-full transition hover:bg-white/15"
@@ -598,6 +619,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                           onClick={() => {
                             hapticSuccess()
                             addToCart(drink.id, drink.has_sizes ? selectedSize : null)
+                            restartCartPreviewCountdown()
                           }}
                           aria-label={`Add one more ${selectedSize} ${drink.name} to bag`}
                           className="grid size-7 place-items-center rounded-full transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40"
@@ -611,6 +633,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                         else {
                           hapticSuccess()
                           addToCart(drink.id, drink.has_sizes ? selectedSize : null)
+                          restartCartPreviewCountdown()
                         }
                       }} className={`absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full transition disabled:cursor-not-allowed disabled:bg-[#e1e6e1]/75 disabled:text-[#5c6b5f] disabled:shadow-none ${canOrder ? 'liquid-glass-badge hover:bg-[#176b3a]/80 hover:text-white' : ''}`} aria-label={canOrder ? drink.flavors?.length ? `Choose a flavor of ${drink.name}` : hasPackaging ? `Choose bottle option for ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag` : 'Ordering unavailable while the store is closed'}><Plus size={18} /></m.button>
                     )}
@@ -862,23 +885,30 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
         </AnimatePresence>
 
         <AnimatePresence>
-          {cartCount > 0 && (
+          {cartCount > 0 && showCartPreview && (
             <m.a
+              layoutId="cart-preview-bag"
               initial={{ opacity: 0, y: 20, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 20, scale: 0.96 }}
+              exit={{ opacity: 0, scale: 0.7 }}
               transition={{ type: 'spring', stiffness: 400, damping: 30 }}
               whileTap={{ scale: 0.98 }}
               href="/cart"
               className="fixed bottom-[88px] left-1/2 z-40 flex w-[min(92vw,440px)] -translate-x-1/2 items-center justify-between rounded-2xl bg-[#214b31] px-4 py-3 text-white shadow-xl sm:bottom-24"
             >
               <div><p className="text-xs font-medium">{cartCount} {cartCount === 1 ? 'drink' : 'drinks'} in your bag</p><p className="mt-0.5 text-[11px] text-white/65">{formatPrice(cartTotal)}</p></div>
-              <span className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#214b31]">View bag <ArrowRight size={14} /></span>
+              <span className="relative flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#214b31]">
+                <m.svg key={previewCountdown} aria-hidden="true" viewBox="0 0 100 48" className="pointer-events-none absolute -inset-1 h-[calc(100%+8px)] w-[calc(100%+8px)] overflow-visible text-white">
+                  <m.rect x="1" y="1" width="98" height="46" rx="23" pathLength="100" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="100 100" initial={{ strokeDashoffset: 0 }} animate={{ strokeDashoffset: 100 }} transition={{ duration: shouldReduceMotion ? 0 : 5, ease: 'linear' }} />
+                </m.svg>
+                View bag <ArrowRight size={14} />
+              </span>
             </m.a>
           )}
         </AnimatePresence>
       </div>
     </div>
+    </LayoutGroup>
   )
 }
 

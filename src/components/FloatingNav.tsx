@@ -113,6 +113,7 @@ export default function FloatingNav({ active }: FloatingNavProps) {
       </m.a>
     )}
     <m.a
+      layoutId="cart-preview-bag"
       whileTap={{ scale: 0.94 }}
       onClick={hapticTick}
       href="/cart"
