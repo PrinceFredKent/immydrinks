@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { THEME_ONBOARDING_KEY, THEME_STORAGE_KEY, ThemeContext, type ThemePreference } from '@/lib/themeContext'
 
 function readPreference(): ThemePreference {
@@ -17,6 +18,10 @@ function applyTheme(preference: ThemePreference, systemIsDark: boolean) {
     : preference
 }
 
+function getColorMode(preference: ThemePreference, systemIsDark: boolean) {
+  return preference === 'auto' ? systemIsDark ? 'dark' : 'light' : preference
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(() => readPreference())
 
@@ -25,10 +30,26 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const setPreference = useCallback((nextPreference: ThemePreference) => {
-    window.localStorage.setItem(THEME_STORAGE_KEY, nextPreference)
-    applyTheme(nextPreference, window.matchMedia('(prefers-color-scheme: dark)').matches)
-    setPreferenceState(nextPreference)
-    completeOnboarding()
+    const systemIsDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+    const currentMode = document.documentElement.dataset.colorMode
+    const nextMode = getColorMode(nextPreference, systemIsDark)
+    const updatePreference = () => {
+      window.localStorage.setItem(THEME_STORAGE_KEY, nextPreference)
+      applyTheme(nextPreference, systemIsDark)
+      setPreferenceState(nextPreference)
+      completeOnboarding()
+    }
+
+    if (
+      currentMode !== nextMode
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      && typeof document.startViewTransition === 'function'
+    ) {
+      document.startViewTransition(() => flushSync(updatePreference))
+      return
+    }
+
+    updatePreference()
   }, [completeOnboarding])
 
   useEffect(() => {
