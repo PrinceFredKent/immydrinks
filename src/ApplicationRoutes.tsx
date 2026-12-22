@@ -161,13 +161,18 @@ export default function ApplicationRoutes() {
             : currentPath === '/cart' ? <CartPage />
               : currentPath === '/checkout' ? <CheckoutPage />
                 : currentPath === '/order-confirmation' ? <OrderConfirmationPage />
-                : <App shuffleSeed={drinkShuffleSeed} />
+                : currentPath === '/' ? <App shuffleSeed={drinkShuffleSeed} />
+                  : <main className="grid min-h-screen place-content-center gap-4 bg-[#fffbf4] px-6 text-center text-[#314c35]">
+                    <h1 className="font-heading text-2xl font-semibold">Page not found</h1>
+                    <p className="text-sm">This page could not be found.</p>
+                    <a href="/" className="rounded-full bg-[#176b3a] px-5 py-3 text-sm font-semibold text-white">Return home</a>
+                  </main>
 
   if (!isAuthPage && !authorized) return <JuiceLoader message="Checking your account" />
 
   return <PullToRefresh onRefreshComplete={() => setDrinkShuffleSeed(Math.random().toString(36).slice(2))}>
     <Suspense fallback={<JuiceLoader />}>
-      <AnimatePresence mode="wait" initial={false}>
+      <AnimatePresence mode="popLayout" initial={false}>
         <m.div
           key={currentPath}
           initial={{ opacity: 0, y: 8 }}

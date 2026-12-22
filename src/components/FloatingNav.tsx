@@ -28,9 +28,9 @@ export default function FloatingNav({ active }: FloatingNavProps) {
       if (!supabase) return { userId: null, activeCount: 0 }
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return { userId: null, activeCount: 0 }
-      const { data, error } = await supabase.from('orders').select('id,status').eq('user_id', user.id)
+      const { count, error } = await supabase.from('orders').select('id', { count: 'exact', head: true }).eq('user_id', user.id).in('status', ['pending', 'confirmed', 'preparing', 'out_for_delivery'])
       if (error) throw error
-      return { userId: user.id, activeCount: (data ?? []).filter((order) => !['completed', 'cancelled'].includes(order.status)).length }
+      return { userId: user.id, activeCount: count ?? 0 }
     },
   })
   useEffect(() => {

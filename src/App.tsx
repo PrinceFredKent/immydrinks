@@ -82,6 +82,8 @@ function FeaturedBanner({ featuredDrinks, isStoreOpen, sizeSelections, onOpenDet
   const [previousFeaturedIndex, setPreviousFeaturedIndex] = useState<number | null>(null)
   const [slideDirection, setSlideDirection] = useState<1 | -1>(1)
   const [bannerImageDrink, setBannerImageDrink] = useState<Drink | null>(() => featuredDrinks[0] ?? null)
+  const bannerTouch = useRef<{ x: number; y: number } | null>(null)
+  const bannerSwipedAt = useRef(0)
   const activeBannerIndex = featuredIndex % bannerSlides.length
   const featuredDrink = featuredDrinks.length ? featuredDrinks[activeBannerIndex] : undefined
   const featuredImagePath = featuredDrink?.banner_image_path ?? featuredDrink?.image_path ?? null
@@ -95,6 +97,7 @@ function FeaturedBanner({ featuredDrinks, isStoreOpen, sizeSelections, onOpenDet
   useEffect(() => {
     if (featuredDrinks.length < 2) return
     const timer = window.setInterval(() => {
+      if (bannerTouch.current || Date.now() - bannerSwipedAt.current < 5000) return
       setPreviousFeaturedIndex(activeBannerIndex)
       setSlideDirection(1)
       setFeaturedIndex((index) => (index + 1) % featuredDrinks.length)
@@ -108,17 +111,42 @@ function FeaturedBanner({ featuredDrinks, isStoreOpen, sizeSelections, onOpenDet
     return () => window.clearTimeout(timer)
   }, [previousFeaturedIndex, featuredIndex])
 
-  function showFeaturedDrink(index: number) {
-    const nextIndex = index % bannerSlides.length
+  function showFeaturedDrink(index: number, direction: 1 | -1 = 1) {
+    const nextIndex = (index + bannerSlides.length) % bannerSlides.length
     if (nextIndex === activeBannerIndex) return
     hapticTick()
     setPreviousFeaturedIndex(activeBannerIndex)
-    setSlideDirection(1)
+    setSlideDirection(direction)
     setFeaturedIndex(nextIndex)
   }
 
   return (
-    <section className="relative isolate min-h-[280px] overflow-hidden rounded-[28px] bg-[#eef3e8] px-5 py-7 sm:min-h-0 sm:overflow-visible sm:px-10 sm:py-10 lg:min-h-[340px] lg:px-14 lg:py-12">
+    <section
+      className="relative isolate min-h-[280px] touch-pan-y overflow-hidden rounded-[28px] bg-[#eef3e8] px-5 py-7 sm:min-h-0 sm:overflow-visible sm:px-10 sm:py-10 lg:min-h-[340px] lg:px-14 lg:py-12"
+      onTouchStart={(event) => {
+        const touch = event.touches[0]
+        if (featuredDrinks.length > 1 && event.touches.length === 1) bannerTouch.current = { x: touch.clientX, y: touch.clientY }
+      }}
+      onTouchEnd={(event) => {
+        const start = bannerTouch.current
+        bannerTouch.current = null
+        if (!start) return
+        const touch = event.changedTouches[0]
+        const dx = touch.clientX - start.x
+        const dy = touch.clientY - start.y
+        if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.4) return
+        bannerSwipedAt.current = Date.now()
+        const direction = dx < 0 ? 1 : -1
+        showFeaturedDrink(activeBannerIndex + direction, direction)
+      }}
+      onTouchCancel={() => { bannerTouch.current = null }}
+      onClickCapture={(event) => {
+        if (Date.now() - bannerSwipedAt.current < 350) {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+      }}
+    >
       <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[30px]">
         <div className="absolute -right-10 -top-28 size-72 rounded-full bg-[#d5e7d2] blur-2xl sm:right-12 sm:top-[-170px] sm:size-[430px]" />
         <div className="absolute -bottom-28 right-1/4 size-56 rounded-full bg-[#fde8c9] blur-3xl" />

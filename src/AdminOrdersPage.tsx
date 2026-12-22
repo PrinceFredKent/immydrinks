@@ -44,14 +44,17 @@ async function fetchAdminAccess(): Promise<AdminAccess> {
   }
 }
 
-async function fetchOrders(): Promise<AdminOrder[]> {
+async function fetchOrders(historyLimit: number): Promise<{ orders: AdminOrder[]; hasMore: boolean }> {
   if (!supabase) throw new Error('Supabase is not configured.')
-  const { data, error } = await supabase
-    .from('orders')
-    .select('id, customer_name, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, dismissed_at, order_items(id, drink_name, unit_price_ugx, quantity, size, flavor, packaging)')
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  return (data ?? []) as unknown as AdminOrder[]
+  const columns = 'id, customer_name, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, dismissed_at, order_items(id, drink_name, unit_price_ugx, quantity, size, flavor, packaging)'
+  const [current, history] = await Promise.all([
+    supabase.from('orders').select(columns).neq('status', 'completed').order('created_at', { ascending: false }),
+    supabase.from('orders').select(columns).eq('status', 'completed').order('created_at', { ascending: false }).order('id', { ascending: false }).range(0, historyLimit),
+  ])
+  if (current.error) throw current.error
+  if (history.error) throw history.error
+  const past = (history.data ?? []) as unknown as AdminOrder[]
+  return { orders: [...(current.data ?? []) as unknown as AdminOrder[], ...past.slice(0, historyLimit)], hasMore: past.length > historyLimit }
 }
 
 async function setOrderStatus(id: string, status: OrderStatus) {
@@ -83,9 +86,10 @@ export default function AdminOrdersPage() {
   const [showDismissed, setShowDismissed] = useState(false)
   const accessQuery = useQuery({ queryKey: ['admin-access'], queryFn: fetchAdminAccess, retry: false })
   const canManageOrders = accessQuery.data?.isAdmin === true
+  const [historyLimit, setHistoryLimit] = useState(50)
   const ordersQuery = useQuery({
-    queryKey: ['admin-orders'],
-    queryFn: fetchOrders,
+    queryKey: ['admin-orders', historyLimit],
+    queryFn: () => fetchOrders(historyLimit),
     enabled: canManageOrders,
   })
   const statusMutation = useMutation({
@@ -111,14 +115,15 @@ export default function AdminOrdersPage() {
       ])
     },
   })
-  const orders = ordersQuery.data ?? emptyOrders
+  const orders = ordersQuery.data?.orders ?? emptyOrders
   const filteredOrders = useMemo(() => orders.filter((order) => {
     const searchTarget = [order.customer_name, order.id.slice(0, 8), order.delivery_phone, order.delivery_neighborhood, order.building_name, ...order.order_items.map((item) => item.drink_name)].join(' ').toLowerCase()
     return (statusFilter === 'all' || order.status === statusFilter)
       && (showDismissed || order.status !== 'cancelled' || !order.dismissed_at)
       && searchTarget.includes(search.toLowerCase().trim())
   }), [orders, search, showDismissed, statusFilter])
-  const currentOrders = filteredOrders.filter((order) => order.status !== 'completed')
+  const currentOrders = filteredOrders.filter((order) => order.status !== 'completed' && order.status !== 'cancelled')
+  const cancelledOrders = filteredOrders.filter((order) => order.status === 'cancelled')
   const completedOrders = filteredOrders.filter((order) => order.status === 'completed')
   const pendingCount = orders.filter((order) => order.status === 'pending').length
   const activeCount = orders.filter((order) => ['confirmed', 'preparing', 'out_for_delivery'].includes(order.status)).length
@@ -152,6 +157,28 @@ export default function AdminOrdersPage() {
                             <div className="min-w-0"><div className="flex items-center gap-2 text-xs font-semibold text-[#314c35]"><ShoppingBag size={14} className="text-[#438666]" />{currency(order.subtotal_ugx)} · {order.payment_method === 'cash' ? 'Cash' : 'Mobile Money'}</div><ul className="mt-2 grid gap-1 text-[11px] text-[#89978e]">{order.order_items.map((item) => <li key={item.id}>{item.quantity} × {item.drink_name}{item.flavor ? " · " + item.flavor : ""}{item.packaging ? " · " + item.packaging : ""}{item.size ? ` · ${item.size === 'standard' ? 'Standard' : 'Large'}` : ''}</li>)}</ul><a href={`/admin/orders/${order.id}`} onClick={(event) => { event.preventDefault(); window.location.assign(`/admin/orders/${order.id}`) }} className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#28734b] transition hover:text-[#174f35]">View order details <ArrowRight size={13} /></a></div>
                             <div className="grid gap-2"><label className="grid gap-1.5 text-[10px] font-medium uppercase tracking-wide text-[#89978e]">Update status<ResponsiveSelect ariaLabel={`Update status for order ${order.id.slice(0, 3)}`} disabled={statusMutation.isPending} value={order.status} onChange={(status) => status === 'cancelled' ? setOrderToCancel(order) : statusMutation.mutate({ id: order.id, status: status as OrderStatus })} className="h-10 rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-xs font-medium normal-case tracking-normal text-[#40574a] outline-none focus:border-[#83a98c] disabled:opacity-50" options={statuses.map((status) => ({ value: status, label: statusLabel(status) }))} /></label>{order.status === 'cancelled' && <div className="flex flex-wrap gap-3">{!order.dismissed_at ? <button type="button" disabled={dismissMutation.isPending} onClick={() => dismissMutation.mutate({ id: order.id, dismissed: true })} className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#61766b] hover:underline disabled:opacity-50"><Archive size={13} />Dismiss</button> : <button type="button" disabled={dismissMutation.isPending} onClick={() => dismissMutation.mutate({ id: order.id, dismissed: false })} className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#28734b] hover:underline disabled:opacity-50"><ArchiveRestore size={13} />Restore</button>}<button type="button" onClick={() => setOrderToDelete(order)} className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9b5140] hover:underline"><Trash2 size={13} />Delete</button></div>}</div>
                           </article>)}</div>
+                          {cancelledOrders.length > 0 && <details className="admin-completed-orders group border-t border-[#dfe8df] bg-[#f7faf7]">
+                            <summary className="admin-completed-orders-summary flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden sm:px-5">
+                              <span className="admin-completed-orders-icon grid size-9 shrink-0 place-items-center rounded-xl bg-[#e4f0e5] text-[#3d8054]"><Archive size={17} /></span>
+                              <span className="admin-completed-orders-title text-xs font-semibold text-[#31583c]">Cancelled orders</span>
+                              <span className="admin-completed-orders-count rounded-full bg-[#e4f0e5] px-2.5 py-1 text-[10px] font-bold text-[#3d8054]">{cancelledOrders.length}</span>
+                              <span className="admin-completed-orders-toggle ml-auto inline-flex items-center gap-1.5 text-[10px] font-semibold text-[#587064]"><span className="group-open:hidden">Show</span><span className="hidden group-open:inline">Hide</span><ChevronDown size={15} className="transition-transform group-open:rotate-180" /></span>
+                            </summary>
+                            <div className="admin-completed-orders-list divide-y divide-[#e5ede5] border-t border-[#e5ede5]">
+                              {cancelledOrders.map((order) => <article key={order.id} className="admin-completed-order-row flex flex-wrap items-center justify-between gap-3 bg-[#f8fbf8] px-4 py-3 sm:px-5">
+                                <div>
+                                  <h3 className="admin-completed-orders-title text-sm font-bold text-[#31583c]">{order.order_items.map((item) => `${item.quantity} × ${item.drink_name}`).join(' · ')}</h3>
+                                  <p className="admin-completed-orders-customer mt-1 text-xs font-semibold text-[#526b5b]">{order.customer_name}</p>
+                                  <p className="admin-completed-orders-meta mt-1 text-[10px] text-[#7d9082]">{new Date(order.created_at).toLocaleString('en-UG', { dateStyle: 'medium', timeStyle: 'short' })} · {currency(order.subtotal_ugx)}</p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold">
+                                  <a href={`/admin/orders/${order.id}`} className="text-[#28734b] hover:underline">Details</a>
+                                  <button type="button" disabled={dismissMutation.isPending} onClick={() => dismissMutation.mutate({ id: order.id, dismissed: !order.dismissed_at })} className="text-[#61766b] hover:underline disabled:opacity-50">{order.dismissed_at ? 'Restore' : 'Dismiss'}</button>
+                                  <button type="button" onClick={() => setOrderToDelete(order)} className="text-[#9b5140] hover:underline">Delete</button>
+                                </div>
+                              </article>)}
+                            </div>
+                          </details>}
                           {completedOrders.length > 0 && <details className="admin-completed-orders group border-t border-[#dfe8df] bg-[#f7faf7]">
                             <summary className="admin-completed-orders-summary flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-left [&::-webkit-details-marker]:hidden sm:px-5">
                               <span className="admin-completed-orders-icon grid size-9 shrink-0 place-items-center rounded-xl bg-[#e4f0e5] text-[#3d8054]"><PackageCheck size={17} /></span>
@@ -162,6 +189,7 @@ export default function AdminOrdersPage() {
                             <div className="admin-completed-orders-list divide-y divide-[#e5ede5] border-t border-[#e5ede5]">{completedOrders.map((order) => <article key={order.id} className="admin-completed-order-row flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-[#7cad87] bg-[#f8fbf8] px-4 py-3 sm:px-5"><div className="flex min-w-0 items-center gap-3"><span className="admin-completed-orders-icon grid size-8 shrink-0 place-items-center rounded-full bg-[#e4f0e5] text-[#3d8054]"><PackageCheck size={16} /></span><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="admin-completed-orders-title text-sm font-bold text-[#31583c]">{order.order_items.map((item) => `${item.quantity} × ${item.drink_name}`).join(' · ')}</h3><span className="admin-completed-orders-count rounded-full bg-[#e4f0e5] px-2 py-0.5 text-[9px] font-bold text-[#3d8054]">Completed</span></div><p className="admin-completed-orders-customer mt-1 text-xs font-semibold text-[#526b5b]">{order.customer_name}</p><p className="admin-completed-orders-meta mt-1 text-[10px] text-[#7d9082]">{new Date(order.created_at).toLocaleString('en-UG', { dateStyle: 'medium', timeStyle: 'short' })} · {order.delivery_neighborhood} · {currency(order.subtotal_ugx)}</p></div></div><div className="flex shrink-0 items-center gap-3"><a href={`/admin/orders/${order.id}`} onClick={(event) => { event.preventDefault(); window.location.assign(`/admin/orders/${order.id}`) }} className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#28734b] transition hover:text-[#174f35]">Details <ArrowRight size={13} /></a><button type="button" onClick={() => setOrderToDelete(order)} className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9b5140] hover:underline"><Trash2 size={13} />Delete</button></div></article>)}</div>
                           </details>}
                         </>}
+                    {ordersQuery.data?.hasMore && <button type="button" disabled={ordersQuery.isFetching} onClick={() => setHistoryLimit((limit) => limit + 50)} className="m-4 rounded-full border px-4 py-2 text-xs">Load more completed orders</button>}
                     {statusMutation.isError && <p role="alert" className="m-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">Couldn’t update the order: {statusMutation.error.message}</p>}
                     {dismissMutation.isError && <p role="alert" className="m-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">Couldn’t dismiss the cancellation: {dismissMutation.error.message}</p>}
                     {deleteMutation.isError && <p role="alert" className="m-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">Couldn’t delete the order: {deleteMutation.error.message}</p>}

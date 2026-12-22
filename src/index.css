@@ -677,11 +677,16 @@
 @keyframes call-sheet-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes call-sheet-rise { from { transform: translateY(24px); opacity: .7; } to { transform: translateY(0); opacity: 1; } }
 @keyframes theme-screen-wipe { from { clip-path: inset(100% 0 0); } to { clip-path: inset(0); } }
+@keyframes theme-screen-wipe-down { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
 ::view-transition-group(root) { animation-duration: .8s; }
 ::view-transition-old(root) { animation: none; }
-::view-transition-new(root) { animation: theme-screen-wipe .8s cubic-bezier(.22,1,.36,1) both; }
+::view-transition-new(root) { animation: theme-screen-wipe .8s ease-in-out both; }
+:root[data-theme-transition='dark']::view-transition-new(root) { animation-name: theme-screen-wipe-down; }
 
 :root[data-color-mode='dark'] {
+  .checkout-page [class*="border"] { border-color: #33483a !important; }
+  .checkout-page button[aria-pressed="true"] { border-color: #568568 !important; --tw-ring-color: rgb(86 133 104 / 20%); }
+  .checkout-page button:disabled { border-color: #33483a !important; }
   color-scheme: dark;
   background-color: #111a14;
   color: #e3ece4;

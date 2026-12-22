@@ -45,7 +45,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
       && typeof document.startViewTransition === 'function'
     ) {
-      document.startViewTransition(() => flushSync(updatePreference))
+      document.documentElement.dataset.themeTransition = nextMode
+      const transition = document.startViewTransition(() => flushSync(updatePreference))
+      const clearTransition = () => {
+        if (document.documentElement.dataset.themeTransition === nextMode) {
+          delete document.documentElement.dataset.themeTransition
+        }
+      }
+      void transition.finished.then(clearTransition, clearTransition)
       return
     }
 

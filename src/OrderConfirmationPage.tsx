@@ -10,7 +10,7 @@ import { hapticSuccess } from '@/lib/haptics'
 import { supabase } from '@/lib/supabase'
 import FloatingNav from '@/components/FloatingNav'
 
-type OrderItem = { id: number; drink_name: string; unit_price_ugx: number; quantity: number; size: 'standard' | 'large' | null; flavor: string | null; packaging: string | null }
+type OrderItem = { id: number; drink_id: number | null; drink_name: string; unit_price_ugx: number; quantity: number; size: 'standard' | 'large' | null; flavor: string | null; packaging: string | null }
 type OrderDetails = {
   id: string
   status: string
@@ -31,7 +31,7 @@ async function fetchOrder(orderId: string): Promise<OrderDetails> {
   if (!supabase) throw new Error('Supabase is not configured.')
   const { data, error } = await supabase
     .from('orders')
-    .select('id, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, order_items(id, drink_name, unit_price_ugx, quantity, size, flavor, packaging)')
+    .select('id, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, order_items(id, drink_id, drink_name, unit_price_ugx, quantity, size, flavor, packaging)')
     .eq('id', orderId)
     .single()
   if (error) throw error
@@ -44,7 +44,7 @@ export default function OrderConfirmationPage() {
   const [orderLive, setOrderLive] = useState(false)
   const [reordered, setReordered] = useState(false)
   const [reorderNotice, setReorderNotice] = useState('')
-  const addToCart = useCartStore((state) => state.add)
+  const addMany = useCartStore((state) => state.addMany)
   const { isAdmin } = useAdminNotifications()
   const orderQuery = useQuery({
     queryKey: ['order-confirmation', orderId],
@@ -63,16 +63,16 @@ export default function OrderConfirmationPage() {
     if (!order || !canOrder) return
     const catalog = drinksQuery.data ?? []
     let addedCount = 0
+    const additions: import('@/lib/cart').CartLine[] = []
     for (const item of order.order_items) {
-      const match = catalog.find((drink) => drink.name.trim().toLowerCase() === item.drink_name.trim().toLowerCase())
+      const match = item.drink_id != null ? catalog.find((drink) => drink.id === item.drink_id) : catalog.find((drink) => drink.name.trim().toLowerCase() === item.drink_name.trim().toLowerCase())
       if (!match) continue
       const size = item.size ?? (match.has_sizes ? 'standard' : null)
-      for (let i = 0; i < item.quantity; i += 1) {
-        addToCart(match.id, size, item.flavor ?? null, item.packaging ?? null)
-        addedCount += 1
-      }
+      additions.push({ drinkId: match.id, size, flavor: item.flavor ?? null, packaging: item.packaging ?? null, quantity: item.quantity })
+      addedCount += item.quantity
     }
     if (addedCount > 0) {
+      addMany(additions)
       hapticSuccess()
       setReordered(true)
       setReorderNotice(`Added ${addedCount} ${addedCount === 1 ? 'drink' : 'drinks'} to your bag.`)

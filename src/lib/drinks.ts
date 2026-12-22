@@ -118,11 +118,38 @@ export async function fetchDrinks(includeUnavailable = false): Promise<Drink[]> 
   return (data ?? []) as Drink[]
 }
 
-export async function getDrinkImageUrl(path: string) {
-  if (!supabase) return null
-  const { data, error } = await supabase.storage.from('drink-images').createSignedUrl(path, 3600)
-  if (error) throw error
-  return data.signedUrl
+type ImageUrlRequest = { resolve: (url: string | null) => void; reject: (error: unknown) => void }
+const pendingImageUrls = new Map<string, ImageUrlRequest[]>()
+let imageBatchScheduled = false
+
+export function getDrinkImageUrl(path: string): Promise<string | null> {
+  if (!supabase) return Promise.resolve(null)
+  return new Promise((resolve, reject) => {
+    const requests = pendingImageUrls.get(path) ?? []
+    requests.push({ resolve, reject })
+    pendingImageUrls.set(path, requests)
+    if (imageBatchScheduled) return
+    imageBatchScheduled = true
+    queueMicrotask(() => {
+      const batch = new Map(pendingImageUrls)
+      pendingImageUrls.clear()
+      imageBatchScheduled = false
+      const paths = [...batch.keys()]
+      void supabase!.storage.from('drink-images').createSignedUrls(paths, 3600).then(({ data, error }) => {
+        if (error) throw error
+        const results = new Map((data ?? []).map((entry) => [entry.path, entry]))
+        for (const [key, waiters] of batch) {
+          const entry = results.get(key)
+          for (const waiter of waiters) {
+            if (entry?.signedUrl && !entry.error) waiter.resolve(entry.signedUrl)
+            else waiter.reject(new Error(entry?.error ?? 'Could not load drink image.'))
+          }
+        }
+      }).catch((error: unknown) => {
+        for (const waiters of batch.values()) for (const waiter of waiters) waiter.reject(error)
+      })
+    })
+  })
 }
 
 export async function prefetchDrinkImageUrls(drinks: Drink[], queryClient: QueryClient) {

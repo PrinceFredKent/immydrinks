@@ -27,6 +27,7 @@ export default function PullToRefresh({ children, onRefreshComplete }: { childre
   const queryClient = useQueryClient()
   const [pullState, setPullState] = useState<PullState>('idle')
   const [pullDistance, setPullDistance] = useState(0)
+  const [refreshError, setRefreshError] = useState(false)
 
   const startYRef = useRef<number | null>(null)
   const startXRef = useRef<number | null>(null)
@@ -89,12 +90,13 @@ export default function PullToRefresh({ children, onRefreshComplete }: { childre
     trackingRef.current = false
 
     if (pullDistance >= PULL_THRESHOLD) {
+      setRefreshError(false)
       setPullState('refreshing')
       setPullDistance(58)
       const minSpin = new Promise((resolve) => window.setTimeout(resolve, 480))
       try {
         await Promise.all([
-          queryClient.refetchQueries({ type: 'active' }),
+          queryClient.refetchQueries({ type: 'active' }, { throwOnError: true }),
           minSpin,
         ])
         onRefreshComplete?.()
@@ -105,6 +107,7 @@ export default function PullToRefresh({ children, onRefreshComplete }: { childre
           setPullDistance(0)
         }, 420)
       } catch {
+        setRefreshError(true)
         setPullState('idle')
         setPullDistance(0)
       }
@@ -131,6 +134,9 @@ export default function PullToRefresh({ children, onRefreshComplete }: { childre
       }}
       className="relative"
     >
+      {refreshError && <div role="alert" className="fixed left-1/2 top-4 z-[80] -translate-x-1/2 rounded-full bg-[#fff1ed] px-4 py-2 text-xs text-[#9b5140]">
+        Refresh failed. Pull to retry. <button type="button" onClick={() => setRefreshError(false)} className="ml-2 underline">Dismiss</button>
+      </div>}
       <AnimatePresence>
         {showIndicator && (
           <m.div

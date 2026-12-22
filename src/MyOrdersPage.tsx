@@ -11,7 +11,7 @@ import { useAdminNotifications } from '@/components/AdminNotificationsProvider'
 import { supabase } from '@/lib/supabase'
 
 type OrderStatus = 'pending' | 'confirmed' | 'preparing' | 'out_for_delivery' | 'completed' | 'cancelled'
-type OrderItem = { id: number; drink_name: string; unit_price_ugx: number; quantity: number; size: 'standard' | 'large' | null; flavor: string | null; packaging: string | null }
+type OrderItem = { id: number; drink_id: number | null; drink_name: string; unit_price_ugx: number; quantity: number; size: 'standard' | 'large' | null; flavor: string | null; packaging: string | null }
 type CustomerOrder = {
   id: string
   status: OrderStatus
@@ -49,15 +49,17 @@ async function fetchAccount(): Promise<Account | null> {
   return user ? { id: user.id, email: user.email ?? '' } : null
 }
 
-async function fetchOrders(userId: string): Promise<CustomerOrder[]> {
+async function fetchOrders(userId: string, historyLimit: number): Promise<{ orders: CustomerOrder[]; hasMore: boolean }> {
   if (!supabase) throw new Error('Supabase is not configured.')
-  const { data, error } = await supabase
-    .from('orders')
-    .select('id, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, order_items(id, drink_name, unit_price_ugx, quantity, size, flavor, packaging)')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  return (data ?? []) as unknown as CustomerOrder[]
+  const columns = 'id, status, payment_method, subtotal_ugx, delivery_phone, delivery_neighborhood, building_name, floor, room_number, created_at, order_items(id, drink_id, drink_name, unit_price_ugx, quantity, size, flavor, packaging)'
+  const [active, history] = await Promise.all([
+    supabase.from('orders').select(columns).eq('user_id', userId).not('status', 'in', '(completed,cancelled)').order('created_at', { ascending: false }),
+    supabase.from('orders').select(columns).eq('user_id', userId).in('status', ['completed', 'cancelled']).order('created_at', { ascending: false }).order('id', { ascending: false }).range(0, historyLimit),
+  ])
+  if (active.error) throw active.error
+  if (history.error) throw history.error
+  const past = (history.data ?? []) as unknown as CustomerOrder[]
+  return { orders: [...(active.data ?? []) as unknown as CustomerOrder[], ...past.slice(0, historyLimit)], hasMore: past.length > historyLimit }
 }
 
 function OrderCard({ order, onCancel, cancelling, onReorder, reordered, isStoreOpen }: { order: CustomerOrder; onCancel: (order: CustomerOrder) => void; cancelling: boolean; onReorder: (order: CustomerOrder) => void; reordered: boolean; isStoreOpen: boolean }) {
@@ -98,9 +100,10 @@ export default function MyOrdersPage() {
   const isStoreOpen = useStoreOpenNow(storeSettingsQuery.data?.weekly_hours)
   const canOrder = isStoreOpen || isAdmin
   const account = accountQuery.data
+  const [historyLimit, setHistoryLimit] = useState(50)
   const ordersQuery = useQuery({
-    queryKey: ['my-orders', account?.id],
-    queryFn: () => fetchOrders(account!.id),
+    queryKey: ['my-orders', account?.id, historyLimit],
+    queryFn: () => fetchOrders(account!.id, historyLimit),
     enabled: Boolean(account),
   })
   const [refreshing, setRefreshing] = useState(false)
@@ -110,7 +113,7 @@ export default function MyOrdersPage() {
   const [reorderedOrderId, setReorderedOrderId] = useState<string | null>(null)
   const [reorderNotice, setReorderNotice] = useState('')
   const [ordersLive, setOrdersLive] = useState(false)
-  const addToCart = useCartStore((state) => state.add)
+  const addMany = useCartStore((state) => state.addMany)
   const drinksQuery = useQuery({ queryKey: ['drinks'], queryFn: () => fetchDrinks(), staleTime: 60_000 })
 
   useEffect(() => {
@@ -132,7 +135,7 @@ export default function MyOrdersPage() {
       void supabase?.removeChannel(channel)
     }
   }, [account?.id, queryClient])
-  const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data])
+  const orders = useMemo(() => ordersQuery.data?.orders ?? [], [ordersQuery.data?.orders])
   const activeCount = orders.filter((order) => !['completed', 'cancelled'].includes(order.status)).length
   const completedCount = orders.filter((order) => order.status === 'completed').length
   const filteredOrders = useMemo(() => orders.filter((order) => {
@@ -181,16 +184,16 @@ export default function MyOrdersPage() {
     if (!canOrder) return
     const catalog = drinksQuery.data ?? []
     let addedCount = 0
+    const additions: import('@/lib/cart').CartLine[] = []
     for (const item of order.order_items) {
-      const match = catalog.find((drink) => drink.name.trim().toLowerCase() === item.drink_name.trim().toLowerCase())
+      const match = item.drink_id != null ? catalog.find((drink) => drink.id === item.drink_id) : catalog.find((drink) => drink.name.trim().toLowerCase() === item.drink_name.trim().toLowerCase())
       if (!match) continue
       const size = item.size ?? (match.has_sizes ? 'standard' : null)
-      for (let i = 0; i < item.quantity; i += 1) {
-        addToCart(match.id, size, item.flavor ?? null, item.packaging ?? null)
-        addedCount += 1
-      }
+      additions.push({ drinkId: match.id, size, flavor: item.flavor ?? null, packaging: item.packaging ?? null, quantity: item.quantity })
+      addedCount += item.quantity
     }
     if (addedCount > 0) {
+      addMany(additions)
       setReorderedOrderId(order.id)
       setReorderNotice(`Added ${addedCount} ${addedCount === 1 ? 'drink' : 'drinks'} from Order #${order.id.slice(0, 3).toUpperCase()} to your bag.`)
     } else {
@@ -220,6 +223,7 @@ export default function MyOrdersPage() {
                     </div>
                     {cancelMutation.isError && <p role="alert" className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">{cancelMutation.error.message}</p>}
                     {reorderNotice && <p role="status" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#edf5ed] px-4 py-3 text-xs text-[#4f7758]"><span>{reorderNotice}</span><a href="/cart" className="font-semibold text-[#176b3a] hover:underline">View bag</a></p>}
+                    {ordersQuery.data?.hasMore && <button type="button" disabled={ordersQuery.isFetching} onClick={() => setHistoryLimit((limit) => limit + 50)} className="mt-4 rounded-full border px-4 py-2 text-xs">Load more history</button>}
                     {filteredOrders.length ? <div className="mt-4 grid gap-4">{visibleOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} isStoreOpen={canOrder} />)}{completedOrders.length > 0 && <section className="overflow-hidden rounded-[24px] border border-[#e9ece5] bg-white"><button type="button" aria-expanded={completedExpanded} onClick={() => setCompletedExpanded((expanded) => !expanded)} className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-[#f8faf7] sm:px-6"><span className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[#eaf3e9] text-[#438666]"><PackageCheck size={17} /></span><span><span className="block text-sm font-semibold text-[#314c35]">Completed orders</span><span className="mt-0.5 block text-[11px] text-[#89978e]">{completedOrders.length} {completedOrders.length === 1 ? 'order' : 'orders'} in your history</span></span></span><ChevronDown size={17} className={`shrink-0 text-[#71857a] transition-transform ${completedExpanded ? 'rotate-180' : ''}`} /></button>{completedExpanded && <div className="grid gap-4 border-t border-[#edf0ea] bg-[#f8faf7] p-4 sm:p-5">{completedOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} isStoreOpen={canOrder} />)}</div>}</section>}</div>
                       : <section className="mt-4 rounded-[24px] border border-dashed border-[#d9e3da] bg-white/60 px-6 py-10 text-center"><p className="font-heading text-base font-semibold text-[#314c35]">No {filter === 'active' ? 'orders in progress' : 'past orders'}</p><p className="mt-1 text-sm text-[#89978e]">{filter === 'active' ? 'New orders will show up here as soon as they’re placed.' : 'Completed and cancelled orders will appear here.'}</p></section>}
                   </>
