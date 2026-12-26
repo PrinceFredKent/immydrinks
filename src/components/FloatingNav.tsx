@@ -47,7 +47,7 @@ export default function FloatingNav({ active }: FloatingNavProps) {
 
   const pillTransition = { type: 'spring' as const, stiffness: 420, damping: 32 }
 
-  return <nav aria-label="Main navigation" className="fixed bottom-4 left-1/2 z-50 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-0 rounded-full bg-[#fffdf8]/95 p-1 shadow-[0_10px_40px_rgba(34,65,47,.18)] backdrop-blur-xl sm:bottom-6 sm:gap-1.5 sm:p-2">
+  return <nav data-ad-section="bottom-nav" aria-label="Main navigation" className="app-floating-nav fixed bottom-4 left-1/2 z-50 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-0 rounded-full bg-[#fffdf8]/95 p-1 shadow-[0_10px_40px_rgba(34,65,47,.18)] backdrop-blur-xl sm:bottom-6 sm:gap-1.5 sm:p-2">
     <m.a
       whileTap={{ scale: 0.94 }}
       onClick={hapticTick}

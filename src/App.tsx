@@ -122,6 +122,7 @@ function FeaturedBanner({ featuredDrinks, isStoreOpen, sizeSelections, onOpenDet
 
   return (
     <section
+      data-ad-section="home-banner"
       className="relative isolate min-h-[280px] touch-pan-y overflow-hidden rounded-[28px] bg-[#eef3e8] px-5 py-7 sm:min-h-0 sm:overflow-visible sm:px-10 sm:py-10 lg:min-h-[340px] lg:px-14 lg:py-12"
       onTouchStart={(event) => {
         const touch = event.touches[0]
@@ -458,8 +459,8 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
   return (
     <LayoutGroup id="home-cart-preview">
     <div className="min-h-screen bg-[#fffbf4] text-[#26352a]">
-      <div className="mx-auto min-h-screen max-w-[1440px] px-5 pb-32 sm:px-8 lg:px-12">
-        <header className="flex items-center justify-between gap-3 py-5 sm:py-7">
+      <div className="home-page-shell mx-auto min-h-screen max-w-[1440px] px-5 pb-32 sm:px-8 lg:px-12">
+        <header data-ad-section="top-header" className="flex items-center justify-between gap-3 py-5 sm:py-7">
           <a className="flex items-center gap-2.5" href="#home" aria-label="Immy Drinks home">
             <img src="/immy-drinks-logo.png" alt="" className="size-11 shrink-0 object-contain" />
             <span className="grid gap-0.5">
@@ -495,7 +496,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
             </div>
           </section>
 
-          <div className="sticky top-0 z-30 -mx-5 border-b border-[#e9ece5] bg-[#fffbf4]/95 px-5 py-2 backdrop-blur-xl sm:-mx-8 sm:px-8 lg:-mx-12 lg:px-12">
+          <div data-ad-section="category-sorter" className="home-category-bar sticky top-0 z-30 -mx-5 border-b border-[#e9ece5] bg-[#fffbf4]/95 px-5 py-2 backdrop-blur-xl sm:-mx-8 sm:px-8 lg:-mx-12 lg:px-12">
             <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {categories.map((category, index) => {
                 const Icon = [CupSoda, Heart, Citrus, Citrus, IceCreamBowl, CupSoda, CupSoda, CupSoda, IceCreamBowl][index] ?? CupSoda
@@ -520,7 +521,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
           </div>
 
           <section id="menu" className="mt-7 scroll-mt-6 sm:mt-9">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div data-ad-section="search-section" className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div><h2 className="font-heading text-xl font-semibold tracking-tight text-[#2c4934] sm:text-2xl">Made for your day</h2><p className="mt-1 text-xs text-[#819188]">A few good things we’re pouring today</p></div>
               <div className="flex items-center gap-2">
                 <label className="snow-cap flex h-10 w-[min(45vw,230px)] items-center gap-2 rounded-full border border-[#e6e8df] bg-white px-3 text-[#819188] focus-within:border-[#8eb69b] sm:w-56">
@@ -538,7 +539,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
             {drinksError && <p role="status" className="mb-3 rounded-2xl bg-[#fff3e9] px-4 py-3 text-xs text-[#8b5c35]">We couldn’t load the live menu. Please try again in a moment.</p>}
             {favoriteError && <p role="status" className="mb-3 rounded-2xl bg-[#fff3e9] px-4 py-3 text-xs text-[#8b5c35]">{favoriteError}</p>}
             {!isStoreOpen && <p role="status" className="mb-3 rounded-2xl border border-[#f0ddd5] bg-[#fff3ee] px-4 py-3 text-xs font-medium leading-5 text-[#925642]">{nextStoreOpening ? `Sorry, we’re closed right now. We’ll be open ${nextStoreOpening.when} at ${nextStoreOpening.time}.` : 'Sorry, we’re closed right now. Please check back later for our next opening.'} {isAdmin ? 'Admin preview: ordering is enabled for you while closed.' : 'Add to bag and checkout are unavailable.'}</p>}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
+            <div className="drink-menu-grid grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
               {visibleDrinks.map((drink, index) => {
                 const selectedSize = sizeSelections[drink.id] ?? 'standard'
                 const selectedFlavor = flavorSelections[drink.id] ?? ''
@@ -562,10 +563,10 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                   whileInView={{ opacity: 1, y: 0, scale: 1 }}
                   viewport={{ once: true, amount: 0.1 }}
                   transition={{ duration: 0.28, delay: Math.min((index % 4) * 0.035, 0.105), ease: [0.22, 1, 0.36, 1], layout: { type: 'spring', stiffness: 360, damping: 32 } }}
-                  className="group flex h-full flex-col overflow-hidden rounded-[22px] border border-[#eeeee8] bg-white p-2.5 shadow-[0_4px_18px_rgba(45,71,55,.035)] transition-[box-shadow,transform] hover:-translate-y-1 hover:shadow-[0_12px_30px_rgba(45,71,55,.09)] sm:rounded-[26px] sm:p-3"
+                  className="drink-menu-card group flex h-full min-w-0 flex-col overflow-hidden rounded-[22px] border border-[#eeeee8] bg-white p-2.5 shadow-[0_4px_18px_rgba(45,71,55,.035)] transition-[box-shadow,transform] hover:-translate-y-1 hover:shadow-[0_12px_30px_rgba(45,71,55,.09)] sm:rounded-[26px] sm:p-3"
                 >
                   <div
-                    className={`relative aspect-square touch-pan-y overflow-hidden rounded-[17px] ${drink.color}`}
+                    className={`drink-card-media relative aspect-square touch-pan-y overflow-hidden rounded-[17px] ${drink.color}`}
                     onTouchStart={(event) => {
                       const touch = event.touches[0]
                       if (!touch || !getPrimarySwipeOptions(drink)) return
@@ -611,10 +612,10 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                       )}
                     </AnimatePresence>
                     <button type="button" onClick={() => { if (cardSwipeSuppressedRef.current) return; openDrinkDetails(drink) }} className="absolute inset-0 z-0" aria-label={`View ${drink.name} details`} />
-                    {drink.tag && <span className="liquid-glass-badge pointer-events-none absolute left-2.5 top-2.5 z-[1] rounded-full px-2.5 py-1 text-[10px] font-semibold">{drink.tag}</span>}
-                    <m.button whileTap={{ scale: 0.85 }} type="button" disabled={!favoritesReady || savingFavoriteId !== null} onClick={() => void toggleFavorite(drink.id)} aria-label={favoriteIds.includes(drink.id) ? `Remove ${drink.name} from favorites` : `Add ${drink.name} to favorites`} aria-pressed={favoriteIds.includes(drink.id)} title={favoriteIds.includes(drink.id) ? 'Remove from favorites' : 'Add to favorites'} className={`absolute right-2.5 top-2.5 z-10 grid size-9 place-items-center rounded-full transition disabled:cursor-wait disabled:opacity-70 ${favoriteIds.includes(drink.id) ? 'liquid-glass-badge-fav' : 'liquid-glass-badge hover:text-[#ff9aa0]'}`}><Heart size={17} fill={favoriteIds.includes(drink.id) ? 'currentColor' : 'none'} /></m.button>
+                    {drink.tag && <span title={drink.tag} className="drink-card-tag liquid-glass-badge pointer-events-none absolute z-[1] rounded-full font-semibold">{drink.tag}</span>}
+                    <m.button whileTap={{ scale: 0.85 }} type="button" disabled={!favoritesReady || savingFavoriteId !== null} onClick={() => void toggleFavorite(drink.id)} aria-label={favoriteIds.includes(drink.id) ? `Remove ${drink.name} from favorites` : `Add ${drink.name} to favorites`} aria-pressed={favoriteIds.includes(drink.id)} title={favoriteIds.includes(drink.id) ? 'Remove from favorites' : 'Add to favorites'} className={`drink-card-control drink-card-favorite absolute z-10 grid place-items-center rounded-full transition disabled:cursor-wait disabled:opacity-70 ${favoriteIds.includes(drink.id) ? 'liquid-glass-badge-fav' : 'liquid-glass-badge hover:text-[#ff9aa0]'}`}><Heart size={17} fill={favoriteIds.includes(drink.id) ? 'currentColor' : 'none'} /></m.button>
                     {swipeOptions && swipeOptions.values.length > 1 && (
-                      <div aria-hidden="true" className="liquid-glass-badge pointer-events-none absolute bottom-2.5 left-2.5 z-[1] flex items-center gap-1 rounded-full px-2 py-1.5">
+                      <div aria-hidden="true" className="drink-card-dots liquid-glass-badge pointer-events-none absolute z-[1] flex items-center gap-1 rounded-full px-2 py-1.5">
                         {swipeOptions.values.map((option, optionIndex) => (
                           <span
                             key={option}
@@ -663,12 +664,12 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                           addToCart(drink.id, drink.has_sizes ? selectedSize : null)
                           restartCartPreviewCountdown()
                         }
-                      }} className={`absolute bottom-2.5 right-2.5 z-10 grid size-9 place-items-center rounded-full transition disabled:cursor-not-allowed disabled:bg-[#e1e6e1]/75 disabled:text-[#5c6b5f] disabled:shadow-none ${canOrder ? 'liquid-glass-badge hover:bg-[#176b3a]/80 hover:text-white' : ''}`} aria-label={canOrder ? drink.flavors?.length ? `Choose a flavor of ${drink.name}` : hasPackaging ? `Choose bottle option for ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag` : 'Ordering unavailable while the store is closed'}><Plus size={18} /></m.button>
+                      }} className={`drink-card-control drink-card-add absolute z-10 grid place-items-center rounded-full transition disabled:cursor-not-allowed disabled:bg-[#e1e6e1]/75 disabled:text-[#5c6b5f] disabled:shadow-none ${canOrder ? 'liquid-glass-badge hover:bg-[#176b3a]/80 hover:text-white' : ''}`} aria-label={canOrder ? drink.flavors?.length ? `Choose a flavor of ${drink.name}` : hasPackaging ? `Choose bottle option for ${drink.name}` : `Add ${selectedSize} ${drink.name} to bag` : 'Ordering unavailable while the store is closed'}><Plus size={18} /></m.button>
                     )}
                   </div>
-                  <div className="flex flex-1 flex-col px-1 pb-1 pt-3">
-                    <div className="flex items-start justify-between gap-2"><button type="button" onClick={() => openDrinkDetails(drink)} className="text-left font-heading text-sm font-semibold leading-5 text-[#2c4934] hover:text-[#176b3a] sm:text-base">{drink.name}</button>{count > 0 && <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#e7f2e9] text-[10px] font-semibold text-[#34765a]">{count}</span>}</div>
-                    <p className="mt-1 line-clamp-1 text-[10px] text-[#87968e] sm:text-xs">{drink.description}</p>
+                  <div className="drink-card-info flex min-w-0 flex-1 flex-col px-1 pb-1 pt-3">
+                    <div className="flex items-start justify-between gap-2"><button type="button" onClick={() => openDrinkDetails(drink)} className="drink-card-name min-w-0 text-left font-heading text-sm font-semibold leading-5 text-[#2c4934] hover:text-[#176b3a] sm:text-base">{drink.name}</button>{count > 0 && <span className="grid size-5 shrink-0 place-items-center rounded-full bg-[#e7f2e9] text-[10px] font-semibold text-[#34765a]">{count}</span>}</div>
+                    <p className="drink-card-description mt-1 line-clamp-1 text-[10px] text-[#87968e] sm:text-xs">{drink.description}</p>
                     {drink.flavors?.length > 0 && <div className="mt-2 flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label={`${drink.name} flavors`}>{drink.flavors.map((flavor) => <button key={flavor} type="button" onClick={() => { hapticTick(); setFlavorSelections((current) => ({ ...current, [drink.id]: flavor })) }} aria-pressed={selectedFlavor === flavor} className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-medium transition ${selectedFlavor === flavor ? 'bg-[#e8f2e8] text-[#236742]' : 'bg-[#f6f7f3] text-[#819188] hover:bg-[#edf3ee]'}`}>{flavor}</button>)}</div>}
                     {hasPackaging && <div className="mt-1.5 flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label={`${drink.name} bottle options`}>{drink.packaging_options.map((option) => <button key={option.name} type="button" onClick={() => { hapticTick(); setPackagingSelections((current) => ({ ...current, [drink.id]: option.name })) }} aria-pressed={selectedPackaging === option.name} className={`shrink-0 rounded-full px-2 py-1 text-[9px] font-medium transition ${selectedPackaging === option.name ? 'bg-[#e8f2e8] text-[#236742]' : 'bg-[#f6f7f3] text-[#819188] hover:bg-[#edf3ee]'}`}>{option.name}</button>)}</div>}
                     {drink.has_sizes && <div className="mt-2 flex gap-1.5" aria-label={`${drink.name} size`}>
@@ -733,6 +734,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
                 onClick={closeDrinkDetails}
               />
               <m.section
+                data-ad-section="drink-details"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="drink-detail-title"

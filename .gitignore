@@ -34,3 +34,6 @@ android/*.aab
 android/.gradle/
 android/build/
 android/app/build/
+
+# Exported ad assets
+ad-assets/
