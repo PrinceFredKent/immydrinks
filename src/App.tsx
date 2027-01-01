@@ -524,7 +524,7 @@ function App({ shuffleSeed }: { shuffleSeed: string }) {
             <div data-ad-section="search-section" className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div><h2 className="font-heading text-xl font-semibold tracking-tight text-[#2c4934] sm:text-2xl">Made for your day</h2><p className="mt-1 text-xs text-[#819188]">A few good things we’re pouring today</p></div>
               <div className="flex items-center gap-2">
-                <label className="snow-cap flex h-10 w-[min(45vw,230px)] items-center gap-2 rounded-full border border-[#e6e8df] bg-white px-3 text-[#819188] focus-within:border-[#8eb69b] sm:w-56">
+                <label className="flex h-10 w-[min(45vw,230px)] items-center gap-2 rounded-full border border-[#e6e8df] bg-white px-3 text-[#819188] focus-within:border-[#8eb69b] sm:w-56">
                   <Search size={16} className="shrink-0" />
                   <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search drinks" className="min-w-0 flex-1 bg-transparent text-xs text-[#314c35] outline-none placeholder:text-[#a3aea7]" />
                   {search && (

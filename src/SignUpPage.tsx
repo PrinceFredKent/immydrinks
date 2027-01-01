@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, Lock, Smartphone, UserRound } from 'lucide-react'
+import { Check, Eye, EyeOff, Lock, Smartphone, UserRound } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 
 const inputClass = 'h-10 w-full rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-sm text-[#314c35] outline-none transition placeholder:text-[#a3aea7] focus:border-[#83a98c] focus:ring-2 focus:ring-[#83a98c]/15'
@@ -69,13 +69,32 @@ export default function SignUpPage() {
   const [debouncedPassword, setDebouncedPassword] = useState('')
   const [debouncedConfirmPassword, setDebouncedConfirmPassword] = useState('')
   const [pendingPhone, setPendingPhone] = useState('')
+  const [pendingEmail, setPendingEmail] = useState('')
   const [verificationCode, setVerificationCode] = useState('')
+  const [emailSetupPending, setEmailSetupPending] = useState(false)
+  const [passwordRecoveryStep, setPasswordRecoveryStep] = useState<'idle' | 'request' | 'sent' | 'new-password'>('idle')
+  const [recoveryEmail, setRecoveryEmail] = useState('')
+  const [recoveryPassword, setRecoveryPassword] = useState('')
+  const [recoveryConfirmPassword, setRecoveryConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [activeDrink, setActiveDrink] = useState(0)
   const swipeStartX = useRef<number | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
   useEffect(() => {
     const timer = window.setInterval(() => setActiveDrink((current) => (current + 1) % drinks.length), 5000)
     return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('password-reset') === '1') {
+      setPasswordRecoveryStep('new-password')
+    }
+    if (!supabase) return
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecoveryStep('new-password')
+    })
+    return () => subscription.unsubscribe()
   }, [])
 
   useEffect(() => {
@@ -159,21 +178,25 @@ export default function SignUpPage() {
       return
     }
     const form = new FormData(event.currentTarget)
-    const email = (existingUser ? existingEmail : '') || (accountMode === 'signin' ? String(form.get('identifier') ?? '').trim() : '')
+    const loginPhone = String(form.get('identifier') ?? '').trim()
     const password = String(form.get('password') ?? '')
     const confirmPassword = String(form.get('confirm_password') ?? '')
     const phoneInput = String(form.get('phone') ?? '').trim()
     const phone = phoneInput ? normalizeUgandanPhone(phoneInput) : ''
+    const email = String(form.get('email') ?? '').trim().toLowerCase()
     const username = formatDisplayName(String(form.get('username') ?? ''))
     if ((existingUser || accountMode === 'signup') && (username.length < 3 || username.length > 24)) {
       setError('Name must be 3–24 characters.')
       return
     }
     if (accountMode === 'signin' && !existingUser) {
+      if (loginPhone.replace(/\D/g, '').length < 9) {
+        setError('Enter a valid phone number.')
+        return
+      }
       setSaving(true)
       try {
-        const credentials = email.includes('@') ? { email, password } : { phone: normalizeUgandanPhone(email), password }
-        const { error: signinError } = await supabase.auth.signInWithPassword(credentials)
+        const { error: signinError } = await supabase.auth.signInWithPassword({ phone: normalizeUgandanPhone(loginPhone), password })
         if (signinError) {
           setError(authErrorMessage(signinError))
           return
@@ -190,6 +213,10 @@ export default function SignUpPage() {
       setError('Your passwords do not match.')
       return
     }
+    if ((accountMode === 'signup' && !existingUser || (existingUser && !existingEmail)) && !email) {
+      setError('Enter an email address for password recovery.')
+      return
+    }
     setSaving(true)
     const profile = {
       ...existingMetadata,
@@ -197,25 +224,34 @@ export default function SignUpPage() {
       delivery_phone: phone,
     }
     try {
-      const result = existingUser
-        ? await supabase.auth.updateUser({ data: profile })
-        : email
-          ? await supabase.auth.signUp({ email, password, options: { data: profile, emailRedirectTo: `${window.location.origin}/signup?oauth=callback&next=${encodeURIComponent(authDestination())}` } })
-          : await supabase.auth.signUp({ phone, password, options: { data: profile } })
+      if (existingUser) {
+        const { error: profileError } = await supabase.auth.updateUser({ data: profile })
+        if (profileError) {
+          setError(authErrorMessage(profileError))
+          return
+        }
+        if (!existingEmail) {
+          setPendingEmail(email)
+          setEmailSetupPending(true)
+          await attachRecoveryEmail(email)
+          return
+        }
+        window.location.assign(authDestination())
+        return
+      }
+      const result = await supabase.auth.signUp({ phone, password, options: { data: profile } })
       if (result.error) {
         setError(authErrorMessage(result.error))
         return
       }
-      if (existingUser || ('session' in result.data && result.data.session)) {
-        window.location.assign(authDestination())
+      setPendingEmail(email)
+      if (result.data.session) {
+        setEmailSetupPending(true)
+        await attachRecoveryEmail(email)
         return
       }
-      if (!email) {
-        setPendingPhone(phone)
-        setMessage(`We sent a verification code to ${phone}. Enter it below to finish creating your account.`)
-      } else {
-        setMessage('Check your email to confirm your account. You can add your delivery address when you place your first order.')
-      }
+      setPendingPhone(phone)
+      setMessage(`We sent a verification code to ${phone}. Enter it below to finish creating your account.`)
     } catch (authError) {
       setError(authErrorMessage(authError))
     } finally {
@@ -234,11 +270,32 @@ export default function SignUpPage() {
         setError(authErrorMessage(verifyError))
         return
       }
-      window.location.assign(authDestination())
+      setPendingPhone('')
+      setEmailSetupPending(true)
+      await attachRecoveryEmail(pendingEmail)
     } catch (authError) {
       setError(authErrorMessage(authError))
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function attachRecoveryEmail(email: string) {
+    if (!supabase) return
+    setError('')
+    setMessage('')
+    try {
+      const { data, error: emailError } = await supabase.auth.updateUser({ email })
+      if (emailError) throw emailError
+      if (!data.user.email_confirmed_at) {
+        setRecoveryEmail(email)
+        setMessage(`We sent a confirmation email to ${email}. Confirm it to use this address for password recovery.`)
+        return
+      }
+      window.location.assign(authDestination())
+    } catch (emailError) {
+      setRecoveryEmail(email)
+      setError(authErrorMessage(emailError))
     }
   }
 
@@ -269,6 +326,66 @@ export default function SignUpPage() {
     }
   }
 
+  async function startPasswordRecovery() {
+    setError('')
+    setMessage('')
+    setRecoveryEmail('')
+    setPasswordRecoveryStep('request')
+  }
+
+  async function requestPasswordRecovery(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setMessage('')
+    if (!supabase) {
+      setError('Supabase is not configured. Add your project URL and publishable key to .env.local.')
+      return
+    }
+    const email = recoveryEmail.trim().toLowerCase()
+    if (!email) {
+      setError('Enter the email address linked to your account.')
+      return
+    }
+    setSaving(true)
+    try {
+      const { error: recoveryError } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/signup?password-reset=1&next=${encodeURIComponent(authDestination())}`,
+      })
+      if (recoveryError) throw recoveryError
+      setPasswordRecoveryStep('sent')
+      setMessage(`If an account uses ${email}, a password reset link is on its way.`)
+    } catch (recoveryError) {
+      setError(authErrorMessage(recoveryError))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function updateRecoveredPassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!supabase) return
+    setError('')
+    setMessage('')
+    if (recoveryPassword.length < 8) {
+      setError('Use at least 8 characters for your password.')
+      return
+    }
+    if (recoveryPassword !== recoveryConfirmPassword) {
+      setError('Your passwords do not match.')
+      return
+    }
+    setSaving(true)
+    try {
+      const { error: passwordError } = await supabase.auth.updateUser({ password: recoveryPassword })
+      if (passwordError) throw passwordError
+      window.location.assign(authDestination())
+    } catch (recoveryError) {
+      setError(authErrorMessage(recoveryError))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   useEffect(() => {
     if (existingUser || accountMode !== 'signup') return
     if (!passwordInput && !confirmPasswordInput) return
@@ -288,6 +405,8 @@ export default function SignUpPage() {
     setConfirmPasswordInput('')
     setDebouncedPassword('')
     setDebouncedConfirmPassword('')
+    setPasswordRecoveryStep('idle')
+    setEmailSetupPending(false)
     setError('')
     setMessage('')
   }
@@ -303,9 +422,9 @@ export default function SignUpPage() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#0d281a] text-[#26352a]">
-      <main className="mx-auto flex h-dvh min-h-0 w-full max-w-[560px] flex-col">
+      <main className="mx-auto flex h-dvh min-h-0 w-full max-w-[560px] flex-col lg:grid lg:max-w-[1220px] lg:grid-cols-[minmax(0,1.1fr)_minmax(430px,.9fr)] lg:items-center lg:gap-7 lg:px-8 lg:py-8 xl:gap-12 xl:px-12">
         <div
-          className="relative flex min-h-[270px] flex-1 touch-pan-y items-center justify-center overflow-hidden px-3 pb-5 pt-4 sm:min-h-[310px]"
+          className="relative flex min-h-[270px] flex-1 touch-pan-y items-center justify-center overflow-hidden px-3 pb-5 pt-4 sm:min-h-[310px] lg:h-[min(82dvh,780px)] lg:min-h-0 lg:flex-none lg:rounded-[36px] lg:bg-[radial-gradient(ellipse_at_52%_48%,rgba(51,112,70,.42),rgba(13,40,26,.15)_62%)] lg:px-5 lg:pb-6 lg:pt-5"
           role="region"
           aria-label="Featured Immy Drinks"
           aria-roledescription="carousel"
@@ -341,9 +460,9 @@ export default function SignUpPage() {
           <button type="button" onClick={() => moveDrink(1)} aria-label="Next drink" className="absolute right-3 top-1/2 z-20 grid size-12 -translate-y-1/2 place-items-center rounded-full border border-white/25 bg-[#214b31]/80 text-2xl text-white shadow-lg backdrop-blur transition hover:bg-[#176b3a]">›</button>
         </div>
 
-        <section className="auth-scroll-panel mt-auto flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-t-[30px] bg-[#fffdf9] px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-5 shadow-[0_-18px_55px_rgba(0,0,0,.18)] sm:rounded-t-[34px] sm:px-9 sm:pt-6">
-          <div className="auth-scroll-content mx-auto w-full max-w-[430px]">
-            <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#e9ece5] pb-3.5">
+        <section className="auth-scroll-panel mt-auto flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-t-[30px] bg-[#fffdf9] px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-5 shadow-[0_-18px_55px_rgba(0,0,0,.18)] sm:rounded-t-[34px] sm:px-9 sm:pt-6 lg:mt-0 lg:max-h-[min(82dvh,780px)] lg:self-center lg:rounded-[32px] lg:px-8 lg:py-7 lg:shadow-[0_28px_80px_rgba(0,0,0,.24)]">
+          <div className="auth-scroll-content mx-auto w-full max-w-[430px] lg:max-w-[480px]">
+            <header className="mb-4 flex flex-wrap items-center justify-center gap-3 border-b border-[#e9ece5] pb-3.5">
               <a href="/" className="flex items-center gap-2 text-[#2c4934]" aria-label="Immy Drinks home">
                 <img src="/immy-drinks-logo.png" alt="" className="size-9 object-contain" />
                 <span className="font-heading text-base font-semibold tracking-tight">Immy Drinks</span>
@@ -352,18 +471,18 @@ export default function SignUpPage() {
             </header>
 
             <h1 className="mb-4 font-heading text-xl font-semibold tracking-tight text-[#214b31]">
-              {pendingPhone ? 'Verify your phone' : existingUser ? 'Finish your profile' : accountMode === 'signin' ? 'Welcome back!' : 'Create your account'}
+              {pendingPhone ? 'Verify your phone' : emailSetupPending ? 'Add recovery email' : passwordRecoveryStep === 'request' ? 'Reset your password' : passwordRecoveryStep === 'sent' ? 'Check your email' : passwordRecoveryStep === 'new-password' ? 'Choose a new password' : existingUser ? 'Finish your profile' : accountMode === 'signin' ? 'Welcome back!' : 'Create your account'}
             </h1>
 
-            {!existingUser && !pendingPhone && (
+            {!existingUser && !pendingPhone && !emailSetupPending && passwordRecoveryStep === 'idle' && (
               <div className="mb-3.5">
                 <button
                   type="button"
                   disabled={saving}
                   onClick={() => signInWithProvider('google')}
-                  className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#e5e9e2] bg-white text-xs font-medium text-[#40574a] transition hover:bg-[#f7f8f4] disabled:opacity-50"
+                  className="flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl border border-[#dbe6dc] bg-white text-sm font-semibold text-[#344b39] shadow-[0_4px_14px_rgba(25,78,42,.08)] transition hover:border-[#b8d0bd] hover:bg-[#fbfdfb] hover:shadow-[0_6px_18px_rgba(25,78,42,.12)] disabled:opacity-50"
                 >
-                  <span className="font-bold text-[#4285f4]">G</span>
+                  <span className="bg-[conic-gradient(from_-45deg,#4285f4_0deg_90deg,#34a853_90deg_180deg,#fbbc05_180deg_270deg,#ea4335_270deg_360deg)] bg-clip-text text-lg font-extrabold text-transparent">G</span>
                   Continue with Google
                 </button>
                 <div className="mt-3 flex items-center gap-3 text-[11px] text-[#9aa69e]">
@@ -374,7 +493,7 @@ export default function SignUpPage() {
               </div>
             )}
 
-            {!pendingPhone && (
+            {!pendingPhone && !emailSetupPending && passwordRecoveryStep === 'idle' && (
               <form
                 ref={formRef}
                 key={`${existingUser}-${existingEmail}-${accountMode}`}
@@ -400,6 +519,13 @@ export default function SignUpPage() {
                         <input name="phone" type="tel" required autoComplete="tel" defaultValue={String(existingMetadata.delivery_phone ?? '')} placeholder="0770 000 000" className={inputClass} />
                       </label>
                     </div>
+                    {!existingEmail && (
+                      <label className={labelClass}>
+                        <span>Email{requiredMark}</span>
+                        <input name="email" type="email" required autoComplete="email" placeholder="you@example.com" className={inputClass} />
+                        <span className="text-[10px] font-normal text-[#98a49b]">We’ll use this email for password recovery.</span>
+                      </label>
+                    )}
                   </div>
                 ) : accountMode === 'signup' ? (
                   <div className={sectionCardClass + ' grid gap-3'}>
@@ -417,13 +543,18 @@ export default function SignUpPage() {
                         <input name="phone" type="tel" required autoComplete="tel" placeholder="0770 000 000" className={inputClass} />
                       </label>
                     </div>
+                    <label className={labelClass}>
+                      <span>Email{requiredMark}</span>
+                      <input name="email" type="email" required autoComplete="email" placeholder="you@example.com" className={inputClass} />
+                      <span className="text-[10px] font-normal text-[#98a49b]">We’ll use this email for password recovery.</span>
+                    </label>
                     <div className="grid gap-2 border-t border-[#e9ece5] pt-3">
                       <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5">
-                        <label className={labelClass}>
+                        <label className={labelClass + ' relative'}>
                           <span>Password{requiredMark}</span>
                           <input
                             name="password"
-                            type="password"
+                            type={showPassword ? 'text' : 'password'}
                             required
                             minLength={8}
                             autoComplete="new-password"
@@ -434,14 +565,15 @@ export default function SignUpPage() {
                               if (!next) setDebouncedPassword('')
                             }}
                             placeholder="8+ characters"
-                            className={inputClass}
+                            className={inputClass + ' pr-12'}
                           />
+                          <button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-lg text-[#71857a] transition hover:bg-[#eef4ed] hover:text-[#176b3a]">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
                         </label>
-                        <label className={labelClass}>
+                        <label className={labelClass + ' relative'}>
                           <span>Confirm{requiredMark}</span>
                           <input
                             name="confirm_password"
-                            type="password"
+                            type={showConfirmPassword ? 'text' : 'password'}
                             required
                             minLength={8}
                             autoComplete="new-password"
@@ -452,8 +584,9 @@ export default function SignUpPage() {
                               if (!next) setDebouncedConfirmPassword('')
                             }}
                             placeholder="Re-enter"
-                            className={inputClass}
+                            className={inputClass + ' pr-12'}
                           />
+                          <button type="button" onClick={() => setShowConfirmPassword((visible) => !visible)} aria-label={showConfirmPassword ? 'Hide password' : 'Show password'} aria-pressed={showConfirmPassword} className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-lg text-[#71857a] transition hover:bg-[#eef4ed] hover:text-[#176b3a]">{showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
                         </label>
                       </div>
                       {(passwordStrength || passwordsMatch !== null) && (
@@ -498,13 +631,17 @@ export default function SignUpPage() {
                     </div>
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <label className={labelClass}>
-                        <span>Email or phone{requiredMark}</span>
-                        <input name="identifier" type="text" required autoComplete="username" placeholder="Email or phone" className={inputClass} />
+                        <span>Phone number{requiredMark}</span>
+                        <input name="identifier" type="tel" required autoComplete="tel" placeholder="0770 000 000" className={inputClass} />
                       </label>
-                      <label className={labelClass}>
+                      <label className={labelClass + ' relative'}>
                         <span>Password{requiredMark}</span>
-                        <input name="password" type="password" required autoComplete="current-password" placeholder="Password" className={inputClass} />
+                        <input name="password" type={showPassword ? 'text' : 'password'} required autoComplete="current-password" placeholder="Password" className={inputClass + ' pr-12'} />
+                        <button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-lg text-[#71857a] transition hover:bg-[#eef4ed] hover:text-[#176b3a]">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
                       </label>
+                    </div>
+                    <div className="-mt-1 flex justify-end">
+                      <button type="button" onClick={() => { void startPasswordRecovery() }} disabled={saving} className="min-h-10 px-2 text-xs font-semibold text-[#176b3a] underline-offset-2 hover:underline disabled:opacity-50">Forgot password?</button>
                     </div>
                   </div>
                 )}
@@ -522,7 +659,66 @@ export default function SignUpPage() {
               </form>
             )}
 
-            {!existingUser && !pendingPhone && (
+            {emailSetupPending && (
+              <form onSubmit={(event) => {
+                event.preventDefault()
+                const email = String(new FormData(event.currentTarget).get('recovery_email') ?? '').trim().toLowerCase()
+                setPendingEmail(email)
+                setSaving(true)
+                void attachRecoveryEmail(email).finally(() => setSaving(false))
+              }} className={sectionCardClass + ' grid gap-3'}>
+                <p className="text-xs leading-5 text-[#71857a]">Add an email address for password recovery. Email confirmation is skipped during signup.</p>
+                <label className={labelClass}>
+                  <span>Recovery email{requiredMark}</span>
+                  <input name="recovery_email" type="email" required autoComplete="email" defaultValue={recoveryEmail || pendingEmail} placeholder="you@example.com" className={inputClass} />
+                </label>
+                {error && <p role="alert" className="rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs text-[#9b5140]">{error}</p>}
+                {message && <p role="status" className="rounded-xl bg-[#edf5ed] px-3.5 py-2.5 text-xs leading-relaxed text-[#4f7758]">{message}</p>}
+                <button type="submit" disabled={saving} className="inline-flex h-11 items-center justify-center rounded-full bg-[#176b3a] px-6 text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60">{saving ? 'Saving…' : 'Save recovery email'}</button>
+              </form>
+            )}
+
+            {passwordRecoveryStep === 'request' && (
+              <form onSubmit={requestPasswordRecovery} className={sectionCardClass + ' grid gap-3'}>
+                <p className="text-xs leading-5 text-[#71857a]">Enter the email linked to your account and we’ll send a secure password reset link.</p>
+                <label className={labelClass}>
+                  <span>Email{requiredMark}</span>
+                  <input type="email" required autoComplete="email" value={recoveryEmail} onChange={(event) => setRecoveryEmail(event.target.value)} placeholder="you@example.com" className={inputClass} />
+                </label>
+                {error && <p role="alert" className="rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs text-[#9b5140]">{error}</p>}
+                <button type="submit" disabled={saving} className="inline-flex h-11 items-center justify-center rounded-full bg-[#176b3a] px-6 text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60">{saving ? 'Sending…' : 'Send reset link'}</button>
+                <button type="button" onClick={() => { setPasswordRecoveryStep('idle'); setError(''); setMessage('') }} className="min-h-10 text-xs font-semibold text-[#176b3a] hover:underline">Back to sign in</button>
+              </form>
+            )}
+
+            {passwordRecoveryStep === 'sent' && (
+              <div className={sectionCardClass + ' grid gap-3'}>
+                <p className="text-xs leading-5 text-[#71857a]">{message}</p>
+                {error && <p role="alert" className="rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs text-[#9b5140]">{error}</p>}
+                <button type="button" onClick={() => { setPasswordRecoveryStep('request'); setMessage(''); setError('') }} className="min-h-10 text-xs font-semibold text-[#176b3a] hover:underline">Try another email</button>
+                <button type="button" onClick={() => { setPasswordRecoveryStep('idle'); setError(''); setMessage('') }} className="min-h-10 text-xs font-semibold text-[#176b3a] hover:underline">Back to sign in</button>
+              </div>
+            )}
+
+            {passwordRecoveryStep === 'new-password' && (
+              <form onSubmit={updateRecoveredPassword} className={sectionCardClass + ' grid gap-3'}>
+                <p className="text-xs leading-5 text-[#71857a]">Choose a new password for your account.</p>
+                <label className={labelClass + ' relative'}>
+                  <span>New password{requiredMark}</span>
+                  <input required minLength={8} autoComplete="new-password" type={showPassword ? 'text' : 'password'} value={recoveryPassword} onChange={(event) => setRecoveryPassword(event.target.value)} placeholder="8+ characters" className={inputClass + ' pr-12'} />
+                  <button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-lg text-[#71857a] transition hover:bg-[#eef4ed] hover:text-[#176b3a]">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+                </label>
+                <label className={labelClass + ' relative'}>
+                  <span>Confirm new password{requiredMark}</span>
+                  <input required minLength={8} autoComplete="new-password" type={showConfirmPassword ? 'text' : 'password'} value={recoveryConfirmPassword} onChange={(event) => setRecoveryConfirmPassword(event.target.value)} placeholder="Re-enter password" className={inputClass + ' pr-12'} />
+                  <button type="button" onClick={() => setShowConfirmPassword((visible) => !visible)} aria-label={showConfirmPassword ? 'Hide password' : 'Show password'} aria-pressed={showConfirmPassword} className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-lg text-[#71857a] transition hover:bg-[#eef4ed] hover:text-[#176b3a]">{showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+                </label>
+                {error && <p role="alert" className="rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs text-[#9b5140]">{error}</p>}
+                <button type="submit" disabled={saving} className="inline-flex h-11 items-center justify-center rounded-full bg-[#176b3a] px-6 text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60">{saving ? 'Updating…' : 'Update password'}</button>
+              </form>
+            )}
+
+            {!existingUser && !pendingPhone && !emailSetupPending && passwordRecoveryStep === 'idle' && (
               <p className="mt-5 text-center text-xs text-[#89978e]">
                 {accountMode === 'signin' ? 'New here?' : 'Already have an account?'}{' '}
                 <button type="button" onClick={() => switchMode(accountMode === 'signin' ? 'signup' : 'signin')} className="font-semibold text-[#176b3a] underline-offset-2 hover:underline">

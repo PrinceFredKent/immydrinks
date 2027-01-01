@@ -63,6 +63,8 @@ export default function ProfilePage() {
   const [room, setRoom] = useState<string | null>(null)
   const [saveMessage, setSaveMessage] = useState('')
   const [saveError, setSaveError] = useState('')
+  const [signOutError, setSignOutError] = useState('')
+  const [signingOut, setSigningOut] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [passwordMessage, setPasswordMessage] = useState('')
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -231,15 +233,23 @@ export default function ProfilePage() {
     }
   }, [deleteDialogOpen])
 
-  function signOut() {
-    if (!supabase) return
-    void supabase.auth.signOut().then(({ error }) => {
-      if (error) setSaveError(error.message)
-      else {
-        queryClient.clear()
-        window.location.replace('/signup')
-      }
-    })
+  async function signOut() {
+    setSignOutError('')
+    if (!supabase) {
+      setSignOutError('Supabase is not configured. Refresh the app and try again.')
+      return
+    }
+    setSigningOut(true)
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' })
+      if (error) throw error
+      useCartStore.getState().resetAfterSignOut()
+      queryClient.clear()
+      window.location.replace('/signup')
+    } catch (error) {
+      setSignOutError(error instanceof Error ? error.message : 'Could not sign out. Please try again.')
+      setSigningOut(false)
+    }
   }
 
   return <div className="min-h-screen bg-[#fffbf4] px-5 pb-32 text-[#26352a] sm:px-8">
@@ -291,9 +301,10 @@ export default function ProfilePage() {
                     </div>
                     <form onSubmit={(event) => { event.preventDefault(); setPasswordMessage(''); passwordMutation.mutate() }} className="mt-5 border-t border-[#edf0ea] pt-4"><label className="grid gap-1.5 text-xs font-medium text-[#5d7165]">New password<input type="password" minLength={8} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="At least 8 characters" className={inputClass} /></label><button type="submit" disabled={passwordMutation.isPending || newPassword.length < 8} className="mt-3 h-10 rounded-full border border-[#dfe7de] px-4 text-xs font-semibold text-[#43634e] transition hover:bg-[#f5f8f3] disabled:opacity-50">{passwordMutation.isPending ? 'Updating…' : 'Update password'}</button>{passwordMutation.isError && <p role="alert" className="mt-2 text-xs text-[#9b5140]">{passwordMutation.error.message}</p>}{passwordMessage && <p role="status" className="mt-2 text-xs text-[#4d805d]">{passwordMessage}</p>}</form>
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#edf0ea] pt-4">
-                      <button type="button" onClick={signOut} className="text-xs font-medium text-[#5d7165] hover:text-[#2c4934]">Sign out</button>
+                      <button type="button" onClick={() => { void signOut() }} disabled={signingOut} className="text-xs font-medium text-[#5d7165] hover:text-[#2c4934] disabled:cursor-wait disabled:opacity-60">{signingOut ? 'Signing out…' : 'Sign out'}</button>
                       <button type="button" onClick={requestDeleteAccount} disabled={deleteAccountMutation.isPending} className="inline-flex items-center gap-1.5 rounded-full border border-[#eadbd6] px-3.5 py-2 text-xs font-semibold text-[#9b5140] transition hover:bg-[#fff1ed] disabled:opacity-60"><Trash2 size={13} />{deleteAccountMutation.isPending ? 'Deleting…' : 'Delete account'}</button>
                     </div>
+                    {signOutError && <p role="alert" className="mt-3 rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs leading-5 text-[#9b5140]">{signOutError}</p>}
                     {hasBlockingOrders && !deleteError && <p role="status" className="mt-3 rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-[11px] leading-5 text-[#9b5140]">You have an ongoing order being prepared or out for delivery. Account deletion is unavailable until it is completed.</p>}
                     {deleteError && <p role="alert" className="mt-3 rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs leading-5 text-[#9b5140]">{deleteError}</p>}
                   </section>
@@ -357,12 +368,13 @@ export default function ProfilePage() {
                     type="button"
                     onClick={() => {
                       setDeleteDialogOpen(false)
-                      signOut()
+                      void signOut()
                     }}
+                    disabled={signingOut}
                     className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full border border-[#dfe7de] px-5 text-xs font-semibold text-[#43634e] transition hover:bg-[#f5f8f3]"
                   >
                     <LogOut size={13} />
-                    Sign out instead
+                    {signingOut ? 'Signing out…' : 'Sign out instead'}
                   </button>
                   <button
                     type="button"

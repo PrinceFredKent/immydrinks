@@ -45,9 +45,9 @@ export default function FloatingNav({ active }: FloatingNavProps) {
   }, [isAdmin, orderStateQuery.data?.userId, queryClient])
   const hasActiveOrders = (orderStateQuery.data?.activeCount ?? 0) > 0
 
-  const pillTransition = { type: 'spring' as const, stiffness: 420, damping: 32 }
+  const pillTransition = { type: 'spring' as const, stiffness: 340, damping: 27, mass: 0.85 }
 
-  return <nav data-ad-section="bottom-nav" aria-label="Main navigation" className="app-floating-nav fixed bottom-4 left-1/2 z-50 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-0 rounded-full bg-[#fffdf8]/95 p-1.5 shadow-[0_10px_40px_rgba(34,65,47,.18)] backdrop-blur-xl sm:bottom-6 sm:gap-1.5 sm:p-2">
+  return <nav data-ad-section="bottom-nav" aria-label="Main navigation" className="app-floating-nav fixed bottom-4 left-1/2 z-50 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 items-center gap-0 rounded-full p-1.5 backdrop-blur-xl sm:bottom-6 sm:gap-1.5 sm:p-2">
     <m.a
       whileTap={{ scale: 0.94 }}
       onClick={hapticTick}
@@ -59,8 +59,8 @@ export default function FloatingNav({ active }: FloatingNavProps) {
         ? 'relative flex h-12 w-[84px] shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium text-white max-[260px]:h-10 max-[260px]:w-[68px] max-[260px]:px-1 sm:h-[52px] sm:w-24 sm:gap-2 sm:px-3'
         : 'relative grid size-12 shrink-0 place-items-center rounded-full text-[#61766a] transition-colors duration-200 hover:bg-[#edf3ee] hover:text-[#176b3a] max-[260px]:size-10 sm:size-12'}
     >
-      {active === 'home' && <m.span layoutId="floating-nav-pill" transition={pillTransition} className="absolute inset-0 -z-10 rounded-full bg-[#176b3a] shadow-sm" />}
-      {active === 'home' ? <><Home size={15} /><span>Home</span></> : <Home size={16} />}
+      {active === 'home' && <m.span layoutId="floating-nav-pill" transition={pillTransition} className="app-floating-nav-active absolute inset-0 -z-10 rounded-full" />}
+      {active === 'home' ? <><Home size={18} /><span>Home</span></> : <Home size={19} />}
     </m.a>
     {isAdmin && (
       <m.a
@@ -74,8 +74,8 @@ export default function FloatingNav({ active }: FloatingNavProps) {
           ? 'relative flex h-12 w-[84px] shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium text-white max-[260px]:h-10 max-[260px]:w-[68px] max-[260px]:px-1 sm:h-[52px] sm:w-24 sm:gap-2 sm:px-3'
           : 'relative grid size-12 shrink-0 place-items-center rounded-full text-[#61766a] transition-colors duration-200 hover:bg-[#edf3ee] hover:text-[#176b3a] max-[260px]:size-10 sm:size-12'}
       >
-        {active === 'admin-orders' && <m.span layoutId="floating-nav-pill" transition={pillTransition} className="absolute inset-0 -z-10 rounded-full bg-[#176b3a] shadow-sm" />}
-        {active === 'admin-orders' ? <><ClipboardList size={15} /><span>Orders</span></> : <ClipboardList size={16} />}
+        {active === 'admin-orders' && <m.span layoutId="floating-nav-pill" transition={pillTransition} className="app-floating-nav-active absolute inset-0 -z-10 rounded-full" />}
+        {active === 'admin-orders' ? <><ClipboardList size={18} /><span>Orders</span></> : <ClipboardList size={19} />}
       </m.a>
     )}
     {!isAdmin && (
@@ -90,8 +90,8 @@ export default function FloatingNav({ active }: FloatingNavProps) {
           ? 'flex h-12 w-[84px] shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium text-white max-[260px]:h-10 max-[260px]:w-[68px] max-[260px]:px-1 sm:h-[52px] sm:w-24 sm:gap-2 sm:px-3'
           : 'grid size-12 shrink-0 place-items-center rounded-full text-[#61766a] transition-colors duration-200 hover:bg-[#edf3ee] hover:text-[#176b3a] max-[260px]:size-10 sm:size-12'}`}
       >
-        {active === 'orders' && <m.span layoutId="floating-nav-pill" transition={pillTransition} className="absolute inset-0 -z-10 rounded-full bg-[#176b3a] shadow-sm" />}
-        {active === 'orders' ? <><PackageCheck size={15} /><span>Orders</span></> : <PackageCheck size={16} />}
+        {active === 'orders' && <m.span layoutId="floating-nav-pill" transition={pillTransition} className="app-floating-nav-active absolute inset-0 -z-10 rounded-full" />}
+        {active === 'orders' ? <><PackageCheck size={18} /><span>Orders</span></> : <PackageCheck size={19} />}
         {hasActiveOrders && <span aria-hidden="true" className="absolute right-0 top-0 size-2.5 rounded-full bg-[#e88a21] ring-2 ring-[#fffdf8]" />}
       </m.a>
     )}
@@ -107,8 +107,8 @@ export default function FloatingNav({ active }: FloatingNavProps) {
           ? 'flex h-12 w-[84px] shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium text-white max-[260px]:h-10 max-[260px]:w-[68px] max-[260px]:px-1 sm:h-[52px] sm:w-24 sm:gap-2 sm:px-3'
           : 'grid size-12 shrink-0 place-items-center rounded-full text-[#61766a] transition-colors duration-200 hover:bg-[#edf3ee] hover:text-[#176b3a] max-[260px]:size-10 sm:size-12'}`}
       >
-        {active === 'admin-notifications' && <m.span layoutId="floating-nav-pill" transition={pillTransition} className="absolute inset-0 -z-10 rounded-full bg-[#176b3a] shadow-sm" />}
-        {active === 'admin-notifications' ? <><Bell size={15} /><span>Alerts</span></> : <Bell size={16} />}
+        {active === 'admin-notifications' && <m.span layoutId="floating-nav-pill" transition={pillTransition} className="app-floating-nav-active absolute inset-0 -z-10 rounded-full" />}
+        {active === 'admin-notifications' ? <><Bell size={18} /><span>Alerts</span></> : <Bell size={19} />}
         {unreadCount > 0 && <span className={`absolute -right-0.5 -top-0.5 grid min-w-[18px] place-items-center rounded-full px-1 text-[9px] font-bold ${active === 'admin-notifications' ? 'bg-white text-[#176b3a]' : 'bg-[#e88a21] text-white'}`}>{unreadCount > 99 ? '99+' : unreadCount}</span>}
       </m.a>
     )}
@@ -122,10 +122,10 @@ export default function FloatingNav({ active }: FloatingNavProps) {
       title="Bag"
       className={active === 'bag'
           ? 'relative flex h-12 w-[84px] shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium text-white max-[260px]:h-10 max-[260px]:w-[68px] max-[260px]:px-1 sm:h-[52px] sm:w-24 sm:gap-2 sm:px-3'
-          : `relative flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#e9f1e8] text-[#176b3a] transition-colors duration-200 hover:bg-[#dcebdd] max-[260px]:h-10 max-[260px]:px-1 sm:h-[52px] sm:gap-2 ${subtotal > 0 ? 'px-2 min-[400px]:px-3 sm:px-3.5' : 'w-12 max-[260px]:w-10'}`}
+          : `app-floating-nav-bag relative flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-full text-[#176b3a] transition-colors duration-200 max-[260px]:h-10 max-[260px]:px-1 sm:h-[52px] sm:gap-2 ${subtotal > 0 ? 'px-2 min-[400px]:px-3 sm:px-3.5' : 'w-12 max-[260px]:w-10'}`}
     >
-      {active === 'bag' && <m.span layoutId="floating-nav-pill" transition={pillTransition} className="absolute inset-0 -z-10 rounded-full bg-[#176b3a] shadow-sm" />}
-      {active === 'bag' ? <><ShoppingBag size={15} /><span>Bag</span></> : <><ShoppingBag size={17} />{subtotal > 0 && <span className="hidden text-[11px] font-semibold tabular-nums min-[400px]:inline">UGX {subtotal.toLocaleString('en-UG')}</span>}</>}
+      {active === 'bag' && <m.span layoutId="floating-nav-pill" transition={pillTransition} className="app-floating-nav-active absolute inset-0 -z-10 rounded-full" />}
+      {active === 'bag' ? <><ShoppingBag size={18} /><span>Bag</span></> : <><ShoppingBag size={19} />{subtotal > 0 && <span className="hidden text-[11px] font-semibold tabular-nums min-[400px]:inline">UGX {subtotal.toLocaleString('en-UG')}</span>}</>}
       {count > 0 && (
         <m.span
           key={count}
@@ -149,8 +149,8 @@ export default function FloatingNav({ active }: FloatingNavProps) {
         ? 'relative flex h-12 w-[84px] shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium text-white max-[260px]:h-10 max-[260px]:w-[68px] max-[260px]:px-1 sm:h-[52px] sm:w-24 sm:gap-2 sm:px-3'
         : 'relative grid size-12 shrink-0 place-items-center rounded-full text-[#61766a] transition-colors duration-200 hover:bg-[#edf3ee] hover:text-[#176b3a] max-[260px]:size-10 sm:size-12'}
     >
-      {active === 'profile' && <m.span layoutId="floating-nav-pill" transition={pillTransition} className="absolute inset-0 -z-10 rounded-full bg-[#176b3a] shadow-sm" />}
-      {active === 'profile' ? <><UserRound size={15} /><span>Profile</span></> : <UserRound size={17} />}
+      {active === 'profile' && <m.span layoutId="floating-nav-pill" transition={pillTransition} className="app-floating-nav-active absolute inset-0 -z-10 rounded-full" />}
+      {active === 'profile' ? <><UserRound size={18} /><span>Profile</span></> : <UserRound size={19} />}
     </m.a>
   </nav>
 }
