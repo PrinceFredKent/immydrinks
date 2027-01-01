@@ -658,7 +658,7 @@ export default function SignUpPage() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="sticky bottom-0 z-10 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-6 py-2 text-sm font-semibold text-white shadow-[0_0_0_8px_#fffdf9] transition hover:bg-[#12542e] disabled:opacity-60"
+                  className="sticky bottom-0 z-10 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-6 py-2 text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60"
                 >
                   {saving ? 'Saving…' : <><Check size={15} />{existingUser ? 'Save profile' : accountMode === 'signin' ? 'Sign in' : 'Create account'}</>}
                 </button>
