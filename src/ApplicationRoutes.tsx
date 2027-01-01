@@ -40,9 +40,31 @@ export default function ApplicationRoutes() {
 
   useEffect(() => {
     const handlePopState = () => setCurrentPath(readPath())
+    const handleClick = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const link = target.closest<HTMLAnchorElement>('a[href]')
+      if (!link || link.target === '_blank' || link.hasAttribute('download')) return
+      const destination = new URL(link.href, window.location.href)
+      if (destination.origin !== window.location.origin) return
+      if (destination.pathname === window.location.pathname && destination.hash) return
+
+      event.preventDefault()
+      window.history.pushState({ ...(window.history.state ?? {}), immyDrinksRoute: true }, '', destination)
+      setCurrentPath(readPath())
+      if (destination.hash) {
+        requestAnimationFrame(() => document.querySelector(destination.hash)?.scrollIntoView({ behavior: 'smooth' }))
+      } else {
+        window.scrollTo({ top: 0, behavior: 'auto' })
+      }
+    }
+
     window.addEventListener('popstate', handlePopState)
+    document.addEventListener('click', handleClick)
     return () => {
       window.removeEventListener('popstate', handlePopState)
+      document.removeEventListener('click', handleClick)
     }
   }, [])
 
