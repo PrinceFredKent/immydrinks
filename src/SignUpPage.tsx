@@ -178,7 +178,7 @@ export default function SignUpPage() {
       return
     }
     const form = new FormData(event.currentTarget)
-    const loginPhone = String(form.get('identifier') ?? '').trim()
+    const loginIdentifier = String(form.get('identifier') ?? '').trim()
     const password = String(form.get('password') ?? '')
     const confirmPassword = String(form.get('confirm_password') ?? '')
     const phoneInput = String(form.get('phone') ?? '').trim()
@@ -190,13 +190,21 @@ export default function SignUpPage() {
       return
     }
     if (accountMode === 'signin' && !existingUser) {
-      if (loginPhone.replace(/\D/g, '').length < 9) {
-        setError('Enter a valid phone number.')
+      const isEmail = loginIdentifier.includes('@')
+      if (isEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginIdentifier)) {
+        setError('Enter a valid email address or phone number.')
+        return
+      }
+      if (!isEmail && loginIdentifier.replace(/\D/g, '').length < 9) {
+        setError('Enter a valid email address or phone number.')
         return
       }
       setSaving(true)
       try {
-        const { error: signinError } = await supabase.auth.signInWithPassword({ phone: normalizeUgandanPhone(loginPhone), password })
+        const credentials = isEmail
+          ? { email: loginIdentifier.toLowerCase(), password }
+          : { phone: normalizeUgandanPhone(loginIdentifier), password }
+        const { error: signinError } = await supabase.auth.signInWithPassword(credentials)
         if (signinError) {
           setError(authErrorMessage(signinError))
           return
@@ -353,7 +361,7 @@ export default function SignUpPage() {
       })
       if (recoveryError) throw recoveryError
       setPasswordRecoveryStep('sent')
-      setMessage(`If an account uses ${email}, a password reset link is on its way.`)
+      setMessage(`We’ve sent a password reset link to ${email} if it’s linked to an Immy Drinks account. Check your inbox and spam folder.`)
     } catch (recoveryError) {
       setError(authErrorMessage(recoveryError))
     } finally {
@@ -471,7 +479,7 @@ export default function SignUpPage() {
             </header>
 
             <h1 className="mb-4 font-heading text-xl font-semibold tracking-tight text-[#214b31]">
-              {pendingPhone ? 'Verify your phone' : emailSetupPending ? 'Add recovery email' : passwordRecoveryStep === 'request' ? 'Reset your password' : passwordRecoveryStep === 'sent' ? 'Check your email' : passwordRecoveryStep === 'new-password' ? 'Choose a new password' : existingUser ? 'Finish your profile' : accountMode === 'signin' ? 'Welcome back!' : 'Create your account'}
+              {pendingPhone ? 'Verify your phone' : emailSetupPending ? 'Add recovery email' : passwordRecoveryStep === 'request' ? 'Reset your password' : passwordRecoveryStep === 'sent' ? 'Reset link sent' : passwordRecoveryStep === 'new-password' ? 'Choose a new password' : existingUser ? 'Finish your profile' : accountMode === 'signin' ? 'Welcome back!' : 'Create your account'}
             </h1>
 
             {!existingUser && !pendingPhone && !emailSetupPending && passwordRecoveryStep === 'idle' && (
@@ -631,8 +639,8 @@ export default function SignUpPage() {
                     </div>
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <label className={labelClass}>
-                        <span>Phone number{requiredMark}</span>
-                        <input name="identifier" type="tel" required autoComplete="tel" placeholder="0770 000 000" className={inputClass} />
+                        <span>Email or phone number{requiredMark}</span>
+                        <input name="identifier" type="text" required autoComplete="username" placeholder="you@example.com or 0770 000 000" className={inputClass} />
                       </label>
                       <label className={labelClass + ' relative'}>
                         <span>Password{requiredMark}</span>
@@ -693,7 +701,7 @@ export default function SignUpPage() {
 
             {passwordRecoveryStep === 'sent' && (
               <div className={sectionCardClass + ' grid gap-3'}>
-                <p className="text-xs leading-5 text-[#71857a]">{message}</p>
+                <p role="status" className="text-xs leading-5 text-[#71857a]">{message}</p>
                 {error && <p role="alert" className="rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs text-[#9b5140]">{error}</p>}
                 <button type="button" onClick={() => { setPasswordRecoveryStep('request'); setMessage(''); setError('') }} className="min-h-10 text-xs font-semibold text-[#176b3a] hover:underline">Try another email</button>
                 <button type="button" onClick={() => { setPasswordRecoveryStep('idle'); setError(''); setMessage('') }} className="min-h-10 text-xs font-semibold text-[#176b3a] hover:underline">Back to sign in</button>
