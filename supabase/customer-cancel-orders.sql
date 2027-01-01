@@ -1,4 +1,4 @@
--- Allow customers to cancel their own orders until preparation begins.
+-- Allow customers to cancel their own orders for three minutes, before preparation begins.
 -- Run in Supabase SQL Editor after orders.sql.
 
 grant update (status) on public.orders to authenticated;
@@ -10,6 +10,7 @@ create policy "Customers can cancel their own orders before preparation" on publ
   using (
     user_id = (select auth.uid())
     and status in ('pending', 'confirmed')
+    and created_at >= now() - interval '3 minutes'
   )
   with check (
     user_id = (select auth.uid())

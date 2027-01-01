@@ -430,7 +430,7 @@ export default function SignUpPage() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-[#0d281a] text-[#26352a]">
-      <main className="mx-auto flex h-dvh min-h-0 w-full max-w-[560px] flex-col lg:grid lg:max-w-[1220px] lg:grid-cols-[minmax(0,1.1fr)_minmax(430px,.9fr)] lg:items-center lg:gap-7 lg:px-8 lg:py-8 xl:gap-12 xl:px-12">
+      <main className="mx-auto flex h-dvh min-h-0 w-full max-w-[560px] flex-col lg:grid lg:h-auto lg:min-h-dvh lg:max-w-[1220px] lg:grid-cols-[minmax(0,1.1fr)_minmax(430px,.9fr)] lg:items-center lg:gap-7 lg:px-8 lg:py-6 xl:gap-12 xl:px-12">
         <div
           className="relative flex min-h-[270px] flex-1 touch-pan-y items-center justify-center overflow-hidden px-3 pb-5 pt-4 sm:min-h-[310px] lg:h-[min(82dvh,780px)] lg:min-h-0 lg:flex-none lg:rounded-[36px] lg:bg-[radial-gradient(ellipse_at_52%_48%,rgba(51,112,70,.42),rgba(13,40,26,.15)_62%)] lg:px-5 lg:pb-6 lg:pt-5"
           role="region"
@@ -468,7 +468,7 @@ export default function SignUpPage() {
           <button type="button" onClick={() => moveDrink(1)} aria-label="Next drink" className="absolute right-3 top-1/2 z-20 grid size-12 -translate-y-1/2 place-items-center rounded-full border border-[#42674d] bg-[#214b31]/80 text-2xl text-white shadow-lg backdrop-blur transition hover:bg-[#176b3a]">›</button>
         </div>
 
-        <section className="auth-scroll-panel mt-auto flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-t-[30px] bg-[#fffdf9] px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-5 shadow-[0_-18px_55px_rgba(0,0,0,.18)] sm:rounded-t-[34px] sm:px-9 sm:pt-6 lg:mt-0 lg:max-h-[min(82dvh,780px)] lg:self-center lg:rounded-[32px] lg:px-8 lg:py-7 lg:shadow-[0_28px_80px_rgba(0,0,0,.24)]">
+        <section className="auth-scroll-panel mt-auto flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-t-[30px] bg-[#fffdf9] px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-5 shadow-[0_-18px_55px_rgba(0,0,0,.18)] sm:rounded-t-[34px] sm:px-9 sm:pt-6 lg:mt-0 lg:max-h-[min(92dvh,860px)] lg:self-center lg:rounded-[32px] lg:px-8 lg:py-5 lg:shadow-[0_28px_80px_rgba(0,0,0,.24)]">
           <div className="auth-scroll-content mx-auto w-full max-w-[430px] lg:max-w-[480px]">
             <header className="mb-4 flex flex-wrap items-center justify-center gap-3 border-b border-[#e9ece5] pb-3.5">
               <a href="/" className="flex items-center gap-2 text-[#2c4934]" aria-label="Immy Drinks home">
@@ -658,7 +658,7 @@ export default function SignUpPage() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-6 text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60"
+                  className="sticky bottom-0 z-10 inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-6 py-2 text-sm font-semibold text-white shadow-[0_0_0_8px_#fffdf9] transition hover:bg-[#12542e] disabled:opacity-60"
                 >
                   {saving ? 'Saving…' : <><Check size={15} />{existingUser ? 'Save profile' : accountMode === 'signin' ? 'Sign in' : 'Create account'}</>}
                 </button>

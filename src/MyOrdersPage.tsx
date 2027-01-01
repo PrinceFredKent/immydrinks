@@ -31,7 +31,16 @@ const currency = (amount: number) => `UGX ${amount.toLocaleString('en-UG')}`
 const statuses: OrderStatus[] = ['pending', 'confirmed', 'preparing', 'out_for_delivery', 'completed']
 const labels = ['Received', 'Confirmed', 'Preparing', 'On the way', 'Completed']
 type OrderFilter = 'all' | 'active' | 'past'
-const canCancelOrder = (status: OrderStatus) => ['pending', 'confirmed'].includes(status)
+const cancellationWindowMs = 3 * 60 * 1000
+const canCancelOrder = (order: CustomerOrder, now = Date.now()) => {
+  const createdAt = Date.parse(order.created_at)
+  const age = now - createdAt
+  return ['pending', 'confirmed'].includes(order.status) && Number.isFinite(createdAt) && age >= 0 && age < cancellationWindowMs
+}
+const cancellationTimeLeft = (order: CustomerOrder, now: number) => {
+  const seconds = Math.max(0, Math.ceil((Date.parse(order.created_at) + cancellationWindowMs - now) / 1000))
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
 const statusText: Record<OrderStatus, string> = {
   pending: 'Received',
   confirmed: 'Confirmed',
@@ -62,9 +71,11 @@ async function fetchOrders(userId: string, historyLimit: number): Promise<{ orde
   return { orders: [...(active.data ?? []) as unknown as CustomerOrder[], ...past.slice(0, historyLimit)], hasMore: past.length > historyLimit }
 }
 
-function OrderCard({ order, onCancel, cancelling, onReorder, reordered, isStoreOpen }: { order: CustomerOrder; onCancel: (order: CustomerOrder) => void; cancelling: boolean; onReorder: (order: CustomerOrder) => void; reordered: boolean; isStoreOpen: boolean }) {
+function OrderCard({ order, onCancel, cancelling, onReorder, reordered, isStoreOpen, now }: { order: CustomerOrder; onCancel: (order: CustomerOrder) => void; cancelling: boolean; onReorder: (order: CustomerOrder) => void; reordered: boolean; isStoreOpen: boolean; now: number }) {
   const isCancelled = order.status === 'cancelled'
   const currentStep = Math.max(0, statuses.indexOf(order.status))
+  const cancellationAllowed = canCancelOrder(order, now)
+  const cancelableStatus = ['pending', 'confirmed'].includes(order.status)
 
   return <article className="overflow-hidden rounded-[24px] border border-[#e9ece5] bg-white">
     <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#edf0ea] px-5 py-4 sm:px-6">
@@ -82,9 +93,9 @@ function OrderCard({ order, onCancel, cancelling, onReorder, reordered, isStoreO
     </div>
 
     <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#edf0ea] px-5 py-3 sm:px-6">
-      <p className="text-[11px] text-[#89978e]">{isCancelled ? 'This order was cancelled.' : order.status === 'completed' ? 'Thanks for ordering with Immy Drinks.' : 'We’ll keep this status updated as your order progresses.'}</p>
+      <p className="text-[11px] text-[#89978e]">{isCancelled ? 'This order was cancelled.' : order.status === 'completed' ? 'Thanks for ordering with Immy Drinks.' : cancelableStatus && cancellationAllowed ? `You can cancel for ${cancellationTimeLeft(order, now)} more.` : cancelableStatus ? 'The 3-minute cancellation window has closed.' : 'We’ll keep this status updated as your order progresses.'}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => onCancel(order)} disabled={!canCancelOrder(order.status) || cancelling} title={order.status === 'preparing' ? 'Orders can’t be cancelled once preparation starts.' : order.status === 'out_for_delivery' ? 'Orders can’t be cancelled once they’re on the way.' : undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition ${canCancelOrder(order.status) ? 'border-[#eadbd6] text-[#9b5140] hover:bg-[#fff1ed]' : 'cursor-not-allowed border-[#e7e9e5] text-[#9aa49d] opacity-70'}`}>{cancelling ? <LoaderCircle size={13} className="animate-spin" /> : <XCircle size={13} />}{isCancelled ? 'Cancelled' : order.status === 'preparing' ? 'Preparing' : order.status === 'out_for_delivery' ? 'On the way' : order.status === 'completed' ? 'Completed' : canCancelOrder(order.status) ? 'Cancel order' : 'Can’t cancel'}</button>
+        <button type="button" onClick={() => onCancel(order)} disabled={!cancellationAllowed || cancelling} title={cancelableStatus && !cancellationAllowed ? 'The 3-minute cancellation window has expired.' : order.status === 'preparing' ? 'Orders can’t be cancelled once preparation starts.' : order.status === 'out_for_delivery' ? 'Orders can’t be cancelled once they’re on the way.' : undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition ${cancellationAllowed ? 'border-[#eadbd6] text-[#9b5140] hover:bg-[#fff1ed]' : 'cursor-not-allowed border-[#e7e9e5] text-[#9aa49d] opacity-70'}`}>{cancelling ? <LoaderCircle size={13} className="animate-spin" /> : <XCircle size={13} />}{isCancelled ? 'Cancelled' : order.status === 'preparing' ? 'Preparing' : order.status === 'out_for_delivery' ? 'On the way' : order.status === 'completed' ? 'Completed' : cancellationAllowed ? 'Cancel order' : 'Can’t cancel'}</button>
         <button type="button" onClick={() => onReorder(order)} disabled={!isStoreOpen} title={!isStoreOpen ? 'Reordering is unavailable while the store is closed.' : undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:border-[#e7e9e5] disabled:bg-[#f1f2ee] disabled:text-[#8c978e] ${reordered ? 'border-[#8ab39a] bg-[#eaf4eb] text-[#4d805d]' : 'border-[#e2e9e1] text-[#4b7057] hover:bg-[#f2f6f0]'}`}>{!isStoreOpen ? <RotateCcw size={13} /> : reordered ? <Check size={13} /> : <RotateCcw size={13} />}{!isStoreOpen ? 'Store is closed' : reordered ? 'Added to bag' : 'Reorder'}</button>
         <a href={`/order-confirmation?order_id=${encodeURIComponent(order.id)}`} className="inline-flex items-center gap-1.5 rounded-full border border-[#e2e9e1] px-3.5 py-2 text-[11px] font-semibold text-[#4b7057] transition hover:bg-[#f2f6f0]">Order details <ArrowRight size={13} /></a>
       </div>
@@ -110,11 +121,17 @@ export default function MyOrdersPage() {
   const [filter, setFilter] = useState<OrderFilter>('all')
   const [completedExpanded, setCompletedExpanded] = useState(false)
   const [cancelDialogOrder, setCancelDialogOrder] = useState<CustomerOrder | null>(null)
+  const [now, setNow] = useState(() => Date.now())
   const [reorderedOrderId, setReorderedOrderId] = useState<string | null>(null)
   const [reorderNotice, setReorderNotice] = useState('')
   const [ordersLive, setOrdersLive] = useState(false)
   const addMany = useCartStore((state) => state.addMany)
   const drinksQuery = useQuery({ queryKey: ['drinks'], queryFn: () => fetchDrinks(), staleTime: 60_000 })
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     if (!supabase || !account?.id) return
@@ -148,6 +165,7 @@ export default function MyOrdersPage() {
   const cancelMutation = useMutation({
     mutationFn: async (order: CustomerOrder) => {
       if (!supabase) throw new Error('Supabase is not configured.')
+      if (!canCancelOrder(order)) throw new Error('The 3-minute cancellation window has expired.')
       const { data, error } = await supabase.from('orders')
         .update({ status: 'cancelled' })
         .eq('id', order.id)
@@ -161,12 +179,12 @@ export default function MyOrdersPage() {
   })
 
   function requestCancel(order: CustomerOrder) {
-    if (!canCancelOrder(order.status)) return
+    if (!canCancelOrder(order, Date.now())) return
     setCancelDialogOrder(order)
   }
 
   function confirmCancelOrder() {
-    if (!cancelDialogOrder || !canCancelOrder(cancelDialogOrder.status)) return
+    if (!cancelDialogOrder) return
     cancelMutation.mutate(cancelDialogOrder)
     setCancelDialogOrder(null)
   }
@@ -224,12 +242,12 @@ export default function MyOrdersPage() {
                     {cancelMutation.isError && <p role="alert" className="mt-4 rounded-xl bg-[#fff1ed] px-4 py-3 text-xs text-[#9b5140]">{cancelMutation.error.message}</p>}
                     {reorderNotice && <p role="status" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#edf5ed] px-4 py-3 text-xs text-[#4f7758]"><span>{reorderNotice}</span><a href="/cart" className="font-semibold text-[#176b3a] hover:underline">View bag</a></p>}
                     {ordersQuery.data?.hasMore && <button type="button" disabled={ordersQuery.isFetching} onClick={() => setHistoryLimit((limit) => limit + 50)} className="mt-4 rounded-full border px-4 py-2 text-xs">Load more history</button>}
-                    {filteredOrders.length ? <div className="mt-4 grid gap-4">{visibleOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} isStoreOpen={canOrder} />)}{completedOrders.length > 0 && <section className="overflow-hidden rounded-[24px] border border-[#e9ece5] bg-white"><button type="button" aria-expanded={completedExpanded} onClick={() => setCompletedExpanded((expanded) => !expanded)} className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-[#f8faf7] sm:px-6"><span className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[#eaf3e9] text-[#438666]"><PackageCheck size={17} /></span><span><span className="block text-sm font-semibold text-[#314c35]">Completed orders</span><span className="mt-0.5 block text-[11px] text-[#89978e]">{completedOrders.length} {completedOrders.length === 1 ? 'order' : 'orders'} in your history</span></span></span><ChevronDown size={17} className={`shrink-0 text-[#71857a] transition-transform ${completedExpanded ? 'rotate-180' : ''}`} /></button>{completedExpanded && <div className="grid gap-4 border-t border-[#edf0ea] bg-[#f8faf7] p-4 sm:p-5">{completedOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} isStoreOpen={canOrder} />)}</div>}</section>}</div>
+                    {filteredOrders.length ? <div className="mt-4 grid gap-4">{visibleOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} isStoreOpen={canOrder} now={now} />)}{completedOrders.length > 0 && <section className="overflow-hidden rounded-[24px] border border-[#e9ece5] bg-white"><button type="button" aria-expanded={completedExpanded} onClick={() => setCompletedExpanded((expanded) => !expanded)} className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition hover:bg-[#f8faf7] sm:px-6"><span className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-[#eaf3e9] text-[#438666]"><PackageCheck size={17} /></span><span><span className="block text-sm font-semibold text-[#314c35]">Completed orders</span><span className="mt-0.5 block text-[11px] text-[#89978e]">{completedOrders.length} {completedOrders.length === 1 ? 'order' : 'orders'} in your history</span></span></span><ChevronDown size={17} className={`shrink-0 text-[#71857a] transition-transform ${completedExpanded ? 'rotate-180' : ''}`} /></button>{completedExpanded && <div className="grid gap-4 border-t border-[#edf0ea] bg-[#f8faf7] p-4 sm:p-5">{completedOrders.map((order) => <OrderCard key={order.id} order={order} onCancel={requestCancel} cancelling={cancelMutation.isPending && cancelMutation.variables?.id === order.id} onReorder={reorder} reordered={reorderedOrderId === order.id} isStoreOpen={canOrder} now={now} />)}</div>}</section>}</div>
                       : <section className="mt-4 rounded-[24px] border border-dashed border-[#d9e3da] bg-white/60 px-6 py-10 text-center"><p className="font-heading text-base font-semibold text-[#314c35]">No {filter === 'active' ? 'orders in progress' : 'past orders'}</p><p className="mt-1 text-sm text-[#89978e]">{filter === 'active' ? 'New orders will show up here as soon as they’re placed.' : 'Completed and cancelled orders will appear here.'}</p></section>}
                   </>
                     : <section className="mt-7 grid min-h-[300px] place-items-center rounded-[24px] border border-dashed border-[#d9e3da] bg-white/60 px-6 text-center"><div><span className="mx-auto grid size-14 place-items-center rounded-2xl bg-[#e7f1e8] text-[#4b8a65]"><PackageCheck size={23} /></span><h2 className="mt-4 font-heading text-lg font-semibold text-[#314c35]">No orders yet</h2><p className="mt-1 text-sm text-[#89978e]">When you place an order, you can track it here.</p><a href="/#menu" className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#176b3a] px-5 py-3 text-xs font-semibold text-white transition hover:bg-[#12542e]">Browse drinks <ArrowRight size={14} /></a></div></section>}
       </main>
-      <ConfirmDialog open={Boolean(cancelDialogOrder)} eyebrow={cancelDialogOrder ? `Order #${cancelDialogOrder.id.slice(0, 3).toUpperCase()}` : undefined} title="Cancel this order?" description="Your order will be cancelled and moved to past orders. You can’t undo this action." confirmLabel="Cancel order" cancelLabel="Keep order" onConfirm={confirmCancelOrder} onClose={() => setCancelDialogOrder(null)} />
+      <ConfirmDialog open={Boolean(cancelDialogOrder)} eyebrow={cancelDialogOrder ? `Order #${cancelDialogOrder.id.slice(0, 3).toUpperCase()}` : undefined} title="Cancel this order?" description="You can cancel within 3 minutes of placing the order. Once cancelled, it can’t be undone." confirmLabel="Cancel order" cancelLabel="Keep order" onConfirm={confirmCancelOrder} onClose={() => setCancelDialogOrder(null)} />
       <FloatingNav active="orders" />
     </div>
   </div>

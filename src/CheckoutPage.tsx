@@ -227,7 +227,10 @@ export default function CheckoutPage() {
                   <button type="button" onClick={() => void placeOrder()} disabled={!canOrder || orderSaving || !hasDeliveryAddress || items.length === 0} className="mt-3 flex h-12 w-full items-center justify-center rounded-full bg-[#176b3a] text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:cursor-not-allowed disabled:bg-[#e5ece4] disabled:text-[#78907d]">
                     {orderSaving ? 'Placing order…' : `Place order · ${currency(subtotal)}`}
                   </button>
-                  <p className="mt-2 text-center text-[10px] text-[#74847a]">Your payment method is recorded with the order.</p>
+                  <div className="mt-2 grid gap-1 text-center text-[10px] leading-4 text-[#74847a]">
+                    <p>Your payment method is recorded with the order.</p>
+                    <p>You can cancel from My Orders within 3 minutes after placing it. The cancel option closes after 3 minutes or when preparation starts.</p>
+                  </div>
                 </div>
               </div>}
         </main>

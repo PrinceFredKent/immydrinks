@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Clock3, LoaderCircle, MapPin, Save, ShieldCheck, Smartphone } from 'lucide-react'
+import { Check, ChevronDown, Clock3, LoaderCircle, MapPin, Save, ShieldCheck, Smartphone } from 'lucide-react'
 import FloatingNav from '@/components/FloatingNav'
 import AdminNavLinks from '@/components/AdminNavLinks'
 import {
@@ -54,66 +54,64 @@ function SettingsForm({ initialSettings }: { initialSettings: StoreSettings }) {
   }
 
   return <form onSubmit={(event) => { event.preventDefault(); saveMutation.mutate() }} className="grid gap-5 p-5 sm:grid-cols-2 sm:p-7">
-    <div className="grid gap-3 rounded-2xl border border-[#e9ece5] bg-[#fafbf8] p-4 sm:col-span-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-xs font-semibold text-[#314c35]">Business hours (Kampala)</p>
-          <p className="mt-0.5 text-[11px] text-[#89978e]">Set open days and hours. The storefront updates automatically.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={applyMondayToAll} className="rounded-full border border-[#e2e9e1] bg-white px-3 py-1 text-[11px] font-medium text-[#5d7165] transition hover:bg-[#f4f8f1]">
-            Copy Mon to open days
+    <details className="group rounded-2xl border border-[#e9ece5] bg-[#fafbf8] sm:col-span-2">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 [&::-webkit-details-marker]:hidden">
+        <span>
+          <span className="block text-xs font-semibold text-[#314c35]">Business hours (Kampala)</span>
+          <span className="mt-0.5 block text-[11px] text-[#89978e]">Set open days and hours. The storefront updates automatically.</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          <span className={`rounded-full px-3 py-1 text-[11px] font-semibold ${currentlyOpen ? 'bg-[#edf5ec] text-[#4f7758]' : 'bg-[#fff1ed] text-[#9b5140]'}`}>{currentlyOpen ? 'Open now' : 'Closed now'}</span>
+          <ChevronDown size={16} aria-hidden="true" className="text-[#71857a] transition-transform group-open:rotate-180" />
+        </span>
+      </summary>
+
+      <div className="grid gap-3 px-4 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] text-[#89978e]">Edit each day or copy Monday’s hours to all open days.</p>
+          <button type="button" onClick={applyMondayToAll} className="min-h-10 rounded-full border border-[#e2e9e1] bg-white px-3.5 text-[11px] font-semibold text-[#5d7165] transition hover:bg-[#f4f8f1]">
+            Copy Monday to open days
           </button>
-          <span className={`rounded-full px-3 py-1 text-xs font-semibold ${currentlyOpen ? 'bg-[#edf5ec] text-[#4f7758]' : 'bg-[#fff1ed] text-[#9b5140]'}`}>
-            {currentlyOpen ? 'Open' : 'Closed'}
-          </span>
+        </div>
+
+        <div className="divide-y divide-[#edf0ea] rounded-xl border border-[#e9ece5] bg-white">
+          {weekdayOptions.map(({ key, label }) => {
+            const day = weeklyHours[key]
+            return (
+              <div key={key} className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
+                <span className={`min-w-[100px] text-xs font-semibold ${day.open ? 'text-[#314c35]' : 'text-[#89978e]'}`}>{label}</span>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {day.open ? (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="time"
+                        required
+                        aria-label={`${label} opening time`}
+                        value={day.start}
+                        onChange={(event) => updateDay(key, { start: event.target.value })}
+                        className="h-9 rounded-lg border border-[#e2e8e0] bg-[#fffefa] px-2.5 text-xs text-[#2c4934] outline-none focus:border-[#81ae8d]"
+                      />
+                      <span className="text-xs text-[#89978e]">–</span>
+                      <input
+                        type="time"
+                        required
+                        aria-label={`${label} closing time`}
+                        value={day.end}
+                        onChange={(event) => updateDay(key, { end: event.target.value })}
+                        className="h-9 rounded-lg border border-[#e2e8e0] bg-[#fffefa] px-2.5 text-xs text-[#2c4934] outline-none focus:border-[#81ae8d]"
+                      />
+                    </div>
+                  ) : <span className="px-2 text-xs font-medium text-[#9b5140]">Closed</span>}
+                  <button type="button" onClick={() => updateDay(key, { open: !day.open })} aria-label={day.open ? `Mark ${label} closed` : `Open ${label}`} aria-pressed={!day.open} className={`min-h-9 min-w-[82px] rounded-full border px-3 text-[11px] font-semibold transition ${day.open ? 'border-[#eadbd6] text-[#9b5140] hover:bg-[#fff1ed]' : 'border-[#d6e5d8] text-[#28734b] hover:bg-[#edf5ec]'}`}>
+                    {day.open ? 'Close day' : 'Open day'}
+                  </button>
+                </div>
+              </div>
+            )
+          })}
         </div>
       </div>
-
-      <div className="divide-y divide-[#edf0ea] rounded-xl border border-[#e9ece5] bg-white">
-        {weekdayOptions.map(({ key, label }) => {
-          const day = weeklyHours[key]
-          return (
-            <div key={key} className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
-              <div className="flex min-w-[140px] items-center gap-3">
-                <input
-                  type="checkbox"
-                  checked={day.open}
-                  onChange={(event) => updateDay(key, { open: event.target.checked })}
-                  aria-label={`${label} open`}
-                  className="size-4 accent-[#176b3a]"
-                />
-                <span className={`text-xs font-semibold ${day.open ? 'text-[#314c35]' : 'text-[#89978e]'}`}>{label}</span>
-              </div>
-
-              {day.open ? (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="time"
-                    required
-                    aria-label={`${label} opening time`}
-                    value={day.start}
-                    onChange={(event) => updateDay(key, { start: event.target.value })}
-                    className="h-9 rounded-lg border border-[#e2e8e0] bg-[#fffefa] px-2.5 text-xs text-[#2c4934] outline-none focus:border-[#81ae8d]"
-                  />
-                  <span className="text-xs text-[#89978e]">–</span>
-                  <input
-                    type="time"
-                    required
-                    aria-label={`${label} closing time`}
-                    value={day.end}
-                    onChange={(event) => updateDay(key, { end: event.target.value })}
-                    className="h-9 rounded-lg border border-[#e2e8e0] bg-[#fffefa] px-2.5 text-xs text-[#2c4934] outline-none focus:border-[#81ae8d]"
-                  />
-                </div>
-              ) : (
-                <span className="text-xs font-medium text-[#9b5140]">Closed</span>
-              )}
-            </div>
-          )
-        })}
-      </div>
-    </div>
+    </details>
     <label className="grid gap-2 text-xs font-semibold text-[#526b5b]">MTN Mobile Money number
       <input type="tel" autoComplete="tel" value={mtn} onChange={(event) => setMtn(event.target.value)} placeholder="e.g. 0770 000 000" className="h-12 rounded-xl border border-[#e2e8e0] bg-[#fffefa] px-3.5 text-sm font-normal text-[#2c4934] outline-none transition focus:border-[#81ae8d] focus:ring-4 focus:ring-[#176b3a]/10" />
     </label>
