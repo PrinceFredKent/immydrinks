@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, m } from 'motion/react'
 import { supabase } from './lib/supabase'
 import JuiceLoader from './components/JuiceLoader'
@@ -30,6 +30,31 @@ const AdminOrderDetailsPage = lazy(loadAdminOrderDetailsPage)
 const AdminNotificationsPage = lazy(loadAdminNotificationsPage)
 const ProfilePage = lazy(loadProfilePage)
 const MyOrdersPage = lazy(loadMyOrdersPage)
+
+class RouteErrorBoundary extends Component<{ children: ReactNode; routeKey: string }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidUpdate(previousProps: Readonly<{ children: ReactNode; routeKey: string }>) {
+    if (previousProps.routeKey !== this.props.routeKey && this.state.failed) {
+      this.setState({ failed: false })
+    }
+  }
+
+  render() {
+    if (this.state.failed) {
+      return <main role="alert" className="grid min-h-dvh place-content-center gap-3 bg-[#fffbf4] px-6 pb-28 text-center text-[#314c35]">
+        <h1 className="font-heading text-xl font-semibold">This page didn’t load</h1>
+        <p className="text-sm text-[#71857a]">Check your connection, then try opening the page again.</p>
+        <button type="button" onClick={() => window.location.reload()} className="mx-auto mt-2 rounded-full bg-[#176b3a] px-5 py-3 text-sm font-semibold text-white">Reload page</button>
+      </main>
+    }
+    return this.props.children
+  }
+}
 
 const prefetchedPaths = new Set<string>()
 function prefetchRoute(pathname: string) {
@@ -172,17 +197,19 @@ export default function ApplicationRoutes() {
 
   return <PullToRefresh onRefreshComplete={() => setDrinkShuffleSeed(Math.random().toString(36).slice(2))}>
     <Suspense fallback={<JuiceLoader />}>
-      <AnimatePresence mode="popLayout" initial={false}>
-        <m.div
-          key={currentPath}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-        >
-          {page}
-        </m.div>
-      </AnimatePresence>
+      <RouteErrorBoundary routeKey={currentPath}>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <m.div
+            key={currentPath}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {page}
+          </m.div>
+        </AnimatePresence>
+      </RouteErrorBoundary>
     </Suspense>
     {!isAuthPage && authorized && <ThemeOnboardingSheet />}
   </PullToRefresh>
