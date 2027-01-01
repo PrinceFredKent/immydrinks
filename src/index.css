@@ -794,6 +794,10 @@
     border-color: #33463a !important;
   }
 
+  .auth-scroll-panel [class*="bg-[#e9ece5]"] {
+    background-color: #33463a !important;
+  }
+
   input, textarea, select {
     color-scheme: dark;
   }

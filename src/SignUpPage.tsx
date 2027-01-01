@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, Eye, EyeOff, Lock, Smartphone, UserRound } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 
-const inputClass = 'h-10 w-full rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-sm text-[#314c35] outline-none transition placeholder:text-[#a3aea7] focus:border-[#83a98c] focus:ring-2 focus:ring-[#83a98c]/15'
+const inputClass = 'h-10 w-full rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-sm text-[#314c35] outline-none transition focus:border-[#83a98c] focus:ring-2 focus:ring-[#83a98c]/15'
 const labelClass = 'grid min-w-0 gap-1 text-xs font-medium text-[#5d7165]'
 const sectionCardClass = 'rounded-2xl border border-[#e9ece5] bg-[#fafbf8] p-3.5 sm:p-4'
 const requiredMark = <span className="ml-0.5 text-[#d97818]" aria-hidden="true">*</span>
@@ -452,7 +452,7 @@ export default function SignUpPage() {
               <div
                 key={src}
                 aria-hidden={offset !== 0}
-                className={`absolute left-1/2 overflow-hidden rounded-[24px] border border-white/60 bg-white shadow-[0_16px_36px_rgba(0,0,0,.28)] transition-[transform,opacity,width,height] duration-700 ease-[cubic-bezier(.22,.8,.25,1)] ${offset === 0 ? 'h-[min(36dvh,290px)] w-[min(58vw,210px)] sm:w-[220px]' : 'h-[min(29dvh,235px)] w-[min(40vw,155px)] sm:w-[165px]'}`}
+                className={`absolute left-1/2 overflow-hidden rounded-[24px] border border-[#355b3f] bg-[#173521] shadow-[0_16px_36px_rgba(0,0,0,.28)] transition-[transform,opacity,width,height] duration-700 ease-[cubic-bezier(.22,.8,.25,1)] ${offset === 0 ? 'h-[min(36dvh,290px)] w-[min(58vw,210px)] sm:w-[220px]' : 'h-[min(29dvh,235px)] w-[min(40vw,155px)] sm:w-[165px]'}`}
                 style={{
                   zIndex: 10 - distance,
                   opacity: distance === 0 ? 1 : distance === 1 ? 0.68 : 0,
@@ -464,8 +464,8 @@ export default function SignUpPage() {
               </div>
             )
           })}
-          <button type="button" onClick={() => moveDrink(-1)} aria-label="Previous drink" className="absolute left-3 top-1/2 z-20 grid size-12 -translate-y-1/2 place-items-center rounded-full border border-white/25 bg-[#214b31]/80 text-2xl text-white shadow-lg backdrop-blur transition hover:bg-[#176b3a]">‹</button>
-          <button type="button" onClick={() => moveDrink(1)} aria-label="Next drink" className="absolute right-3 top-1/2 z-20 grid size-12 -translate-y-1/2 place-items-center rounded-full border border-white/25 bg-[#214b31]/80 text-2xl text-white shadow-lg backdrop-blur transition hover:bg-[#176b3a]">›</button>
+          <button type="button" onClick={() => moveDrink(-1)} aria-label="Previous drink" className="absolute left-3 top-1/2 z-20 grid size-12 -translate-y-1/2 place-items-center rounded-full border border-[#42674d] bg-[#214b31]/80 text-2xl text-white shadow-lg backdrop-blur transition hover:bg-[#176b3a]">‹</button>
+          <button type="button" onClick={() => moveDrink(1)} aria-label="Next drink" className="absolute right-3 top-1/2 z-20 grid size-12 -translate-y-1/2 place-items-center rounded-full border border-[#42674d] bg-[#214b31]/80 text-2xl text-white shadow-lg backdrop-blur transition hover:bg-[#176b3a]">›</button>
         </div>
 
         <section className="auth-scroll-panel mt-auto flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-t-[30px] bg-[#fffdf9] px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-5 shadow-[0_-18px_55px_rgba(0,0,0,.18)] sm:rounded-t-[34px] sm:px-9 sm:pt-6 lg:mt-0 lg:max-h-[min(82dvh,780px)] lg:self-center lg:rounded-[32px] lg:px-8 lg:py-7 lg:shadow-[0_28px_80px_rgba(0,0,0,.24)]">
@@ -488,9 +488,9 @@ export default function SignUpPage() {
                   type="button"
                   disabled={saving}
                   onClick={() => signInWithProvider('google')}
-                  className="flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl border border-[#dbe6dc] bg-white text-sm font-semibold text-[#344b39] shadow-[0_4px_14px_rgba(25,78,42,.08)] transition hover:border-[#b8d0bd] hover:bg-[#fbfdfb] hover:shadow-[0_6px_18px_rgba(25,78,42,.12)] disabled:opacity-50"
+                  className="flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl border border-[#176b3a] bg-[#176b3a] text-sm font-semibold text-white shadow-[0_4px_14px_rgba(25,78,42,.2)] transition hover:border-[#12542e] hover:bg-[#12542e] hover:shadow-[0_6px_18px_rgba(25,78,42,.24)] disabled:opacity-50"
                 >
-                  <span className="bg-[conic-gradient(from_-45deg,#4285f4_0deg_90deg,#34a853_90deg_180deg,#fbbc05_180deg_270deg,#ea4335_270deg_360deg)] bg-clip-text text-lg font-extrabold text-transparent">G</span>
+                  <span className="grid size-6 place-items-center rounded-full bg-white"><span className="bg-[conic-gradient(from_-45deg,#4285f4_0deg_90deg,#34a853_90deg_180deg,#fbbc05_180deg_270deg,#ea4335_270deg_360deg)] bg-clip-text text-base font-extrabold text-transparent">G</span></span>
                   Continue with Google
                 </button>
                 <div className="mt-3 flex items-center gap-3 text-[11px] text-[#9aa69e]">
@@ -520,17 +520,17 @@ export default function SignUpPage() {
                     <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5">
                       <label className={labelClass}>
                         <span>Name{requiredMark}</span>
-                        <input name="username" required minLength={3} maxLength={24} title="Your name is formatted with normal spacing and capitalization." autoComplete="username" defaultValue={String(existingMetadata.username ?? '')} placeholder="Your name" className={inputClass} />
+                        <input name="username" required minLength={3} maxLength={24} title="Your name is formatted with normal spacing and capitalization." autoComplete="username" defaultValue={String(existingMetadata.username ?? '')} className={inputClass} />
                       </label>
                       <label className={labelClass}>
                         <span>Phone{requiredMark}</span>
-                        <input name="phone" type="tel" required autoComplete="tel" defaultValue={String(existingMetadata.delivery_phone ?? '')} placeholder="0770 000 000" className={inputClass} />
+                        <input name="phone" type="tel" required autoComplete="tel" defaultValue={String(existingMetadata.delivery_phone ?? '')} className={inputClass} />
                       </label>
                     </div>
                     {!existingEmail && (
                       <label className={labelClass}>
                         <span>Email{requiredMark}</span>
-                        <input name="email" type="email" required autoComplete="email" placeholder="you@example.com" className={inputClass} />
+                        <input name="email" type="email" required autoComplete="email" className={inputClass} />
                         <span className="text-[10px] font-normal text-[#98a49b]">We’ll use this email for password recovery.</span>
                       </label>
                     )}
@@ -544,16 +544,16 @@ export default function SignUpPage() {
                     <div className="grid grid-cols-2 gap-2.5">
                       <label className={labelClass}>
                         <span>Name{requiredMark}</span>
-                        <input name="username" required minLength={3} maxLength={24} title="Your name is formatted with normal spacing and capitalization." autoComplete="username" placeholder="Your name" className={inputClass} />
+                        <input name="username" required minLength={3} maxLength={24} title="Your name is formatted with normal spacing and capitalization." autoComplete="username" className={inputClass} />
                       </label>
                       <label className={labelClass}>
                         <span>Phone{requiredMark}</span>
-                        <input name="phone" type="tel" required autoComplete="tel" placeholder="0770 000 000" className={inputClass} />
+                        <input name="phone" type="tel" required autoComplete="tel" className={inputClass} />
                       </label>
                     </div>
                     <label className={labelClass}>
                       <span>Email{requiredMark}</span>
-                      <input name="email" type="email" required autoComplete="email" placeholder="you@example.com" className={inputClass} />
+                      <input name="email" type="email" required autoComplete="email" className={inputClass} />
                       <span className="text-[10px] font-normal text-[#98a49b]">We’ll use this email for password recovery.</span>
                     </label>
                     <div className="grid gap-2 border-t border-[#e9ece5] pt-3">
@@ -572,7 +572,6 @@ export default function SignUpPage() {
                               setPasswordInput(next)
                               if (!next) setDebouncedPassword('')
                             }}
-                            placeholder="8+ characters"
                             className={inputClass + ' pr-12'}
                           />
                           <button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-lg text-[#71857a] transition hover:bg-[#eef4ed] hover:text-[#176b3a]">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
@@ -591,7 +590,6 @@ export default function SignUpPage() {
                               setConfirmPasswordInput(next)
                               if (!next) setDebouncedConfirmPassword('')
                             }}
-                            placeholder="Re-enter"
                             className={inputClass + ' pr-12'}
                           />
                           <button type="button" onClick={() => setShowConfirmPassword((visible) => !visible)} aria-label={showConfirmPassword ? 'Hide password' : 'Show password'} aria-pressed={showConfirmPassword} className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-lg text-[#71857a] transition hover:bg-[#eef4ed] hover:text-[#176b3a]">{showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
@@ -640,11 +638,11 @@ export default function SignUpPage() {
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <label className={labelClass}>
                         <span>Email or phone number{requiredMark}</span>
-                        <input name="identifier" type="text" required autoComplete="username" placeholder="you@example.com or 0770 000 000" className={inputClass} />
+                        <input name="identifier" type="text" required autoComplete="username" className={inputClass} />
                       </label>
                       <label className={labelClass + ' relative'}>
                         <span>Password{requiredMark}</span>
-                        <input name="password" type={showPassword ? 'text' : 'password'} required autoComplete="current-password" placeholder="Password" className={inputClass + ' pr-12'} />
+                        <input name="password" type={showPassword ? 'text' : 'password'} required autoComplete="current-password" className={inputClass + ' pr-12'} />
                         <button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-lg text-[#71857a] transition hover:bg-[#eef4ed] hover:text-[#176b3a]">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
                       </label>
                     </div>
@@ -678,7 +676,7 @@ export default function SignUpPage() {
                 <p className="text-xs leading-5 text-[#71857a]">Add an email address for password recovery. Email confirmation is skipped during signup.</p>
                 <label className={labelClass}>
                   <span>Recovery email{requiredMark}</span>
-                  <input name="recovery_email" type="email" required autoComplete="email" defaultValue={recoveryEmail || pendingEmail} placeholder="you@example.com" className={inputClass} />
+                  <input name="recovery_email" type="email" required autoComplete="email" defaultValue={recoveryEmail || pendingEmail} className={inputClass} />
                 </label>
                 {error && <p role="alert" className="rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs text-[#9b5140]">{error}</p>}
                 {message && <p role="status" className="rounded-xl bg-[#edf5ed] px-3.5 py-2.5 text-xs leading-relaxed text-[#4f7758]">{message}</p>}
@@ -691,7 +689,7 @@ export default function SignUpPage() {
                 <p className="text-xs leading-5 text-[#71857a]">Enter the email linked to your account and we’ll send a secure password reset link.</p>
                 <label className={labelClass}>
                   <span>Email{requiredMark}</span>
-                  <input type="email" required autoComplete="email" value={recoveryEmail} onChange={(event) => setRecoveryEmail(event.target.value)} placeholder="you@example.com" className={inputClass} />
+                  <input type="email" required autoComplete="email" value={recoveryEmail} onChange={(event) => setRecoveryEmail(event.target.value)} className={inputClass} />
                 </label>
                 {error && <p role="alert" className="rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs text-[#9b5140]">{error}</p>}
                 <button type="submit" disabled={saving} className="inline-flex h-11 items-center justify-center rounded-full bg-[#176b3a] px-6 text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60">{saving ? 'Sending…' : 'Send reset link'}</button>
@@ -713,12 +711,12 @@ export default function SignUpPage() {
                 <p className="text-xs leading-5 text-[#71857a]">Choose a new password for your account.</p>
                 <label className={labelClass + ' relative'}>
                   <span>New password{requiredMark}</span>
-                  <input required minLength={8} autoComplete="new-password" type={showPassword ? 'text' : 'password'} value={recoveryPassword} onChange={(event) => setRecoveryPassword(event.target.value)} placeholder="8+ characters" className={inputClass + ' pr-12'} />
+                  <input required minLength={8} autoComplete="new-password" type={showPassword ? 'text' : 'password'} value={recoveryPassword} onChange={(event) => setRecoveryPassword(event.target.value)} className={inputClass + ' pr-12'} />
                   <button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-lg text-[#71857a] transition hover:bg-[#eef4ed] hover:text-[#176b3a]">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
                 </label>
                 <label className={labelClass + ' relative'}>
                   <span>Confirm new password{requiredMark}</span>
-                  <input required minLength={8} autoComplete="new-password" type={showConfirmPassword ? 'text' : 'password'} value={recoveryConfirmPassword} onChange={(event) => setRecoveryConfirmPassword(event.target.value)} placeholder="Re-enter password" className={inputClass + ' pr-12'} />
+                  <input required minLength={8} autoComplete="new-password" type={showConfirmPassword ? 'text' : 'password'} value={recoveryConfirmPassword} onChange={(event) => setRecoveryConfirmPassword(event.target.value)} className={inputClass + ' pr-12'} />
                   <button type="button" onClick={() => setShowConfirmPassword((visible) => !visible)} aria-label={showConfirmPassword ? 'Hide password' : 'Show password'} aria-pressed={showConfirmPassword} className="absolute bottom-1.5 right-1.5 grid size-8 place-items-center rounded-lg text-[#71857a] transition hover:bg-[#eef4ed] hover:text-[#176b3a]">{showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
                 </label>
                 {error && <p role="alert" className="rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs text-[#9b5140]">{error}</p>}
@@ -744,7 +742,7 @@ export default function SignUpPage() {
                 </div>
                 <label className={labelClass}>
                   <span>Verification code{requiredMark}</span>
-                  <input required inputMode="numeric" autoComplete="one-time-code" value={verificationCode} onChange={(event) => setVerificationCode(event.target.value)} placeholder="000000" className={inputClass + ' text-center font-semibold tracking-[.35em]'} />
+                  <input required inputMode="numeric" autoComplete="one-time-code" value={verificationCode} onChange={(event) => setVerificationCode(event.target.value)} className={inputClass + ' text-center font-semibold tracking-[.35em]'} />
                 </label>
                 <button type="submit" disabled={saving} className="inline-flex h-11 items-center justify-center rounded-full bg-[#176b3a] px-6 text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60">
                   {saving ? 'Verifying…' : 'Verify number'}
