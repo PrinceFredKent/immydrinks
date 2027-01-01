@@ -34,22 +34,47 @@ const MyOrdersPage = lazy(loadMyOrdersPage)
 class RouteErrorBoundary extends Component<{ children: ReactNode; routeKey: string }, { failed: boolean }> {
   state = { failed: false }
 
+  private recoveryKey(routeKey: string) {
+    return `immy-route-recovery:${routeKey}`
+  }
+
   static getDerivedStateFromError() {
     return { failed: true }
   }
 
   componentDidUpdate(previousProps: Readonly<{ children: ReactNode; routeKey: string }>) {
-    if (previousProps.routeKey !== this.props.routeKey && this.state.failed) {
-      this.setState({ failed: false })
+    if (previousProps.routeKey !== this.props.routeKey) {
+      try { window.sessionStorage.removeItem(this.recoveryKey(previousProps.routeKey)) } catch { /* storage may be unavailable */ }
+      if (this.state.failed) this.setState({ failed: false })
     }
+  }
+
+  componentDidMount() {
+    if (!this.state.failed) {
+      try { window.sessionStorage.removeItem(this.recoveryKey(this.props.routeKey)) } catch { /* storage may be unavailable */ }
+    }
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('Immy Drinks route failed to render:', error)
+    const key = this.recoveryKey(this.props.routeKey)
+    try {
+      if (window.sessionStorage.getItem(key) !== 'retried') {
+        window.sessionStorage.setItem(key, 'retried')
+        window.location.reload()
+      }
+    } catch { /* show the recovery screen when storage is unavailable */ }
   }
 
   render() {
     if (this.state.failed) {
       return <main role="alert" className="grid min-h-dvh place-content-center gap-3 bg-[#fffbf4] px-6 pb-28 text-center text-[#314c35]">
-        <h1 className="font-heading text-xl font-semibold">This page didn’t load</h1>
-        <p className="text-sm text-[#71857a]">Check your connection, then try opening the page again.</p>
-        <button type="button" onClick={() => window.location.reload()} className="mx-auto mt-2 rounded-full bg-[#176b3a] px-5 py-3 text-sm font-semibold text-white">Reload page</button>
+        <h1 className="font-heading text-xl font-semibold">We couldn’t open this page</h1>
+        <p className="text-sm text-[#71857a]">We tried reopening it automatically. Check your connection and try again.</p>
+        <button type="button" onClick={() => {
+          try { window.sessionStorage.removeItem(this.recoveryKey(this.props.routeKey)) } catch { /* storage may be unavailable */ }
+          window.location.reload()
+        }} className="mx-auto mt-2 rounded-full bg-[#176b3a] px-5 py-3 text-sm font-semibold text-white">Try again</button>
       </main>
     }
     return this.props.children
