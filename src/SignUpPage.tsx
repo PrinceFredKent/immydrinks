@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, Lock, MapPin, Smartphone, UserRound } from 'lucide-react'
+import { Check, Lock, Smartphone, UserRound } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
-import StreetSelector from '@/components/StreetSelector'
 
 const inputClass = 'h-10 w-full rounded-xl border border-[#e2e9e1] bg-[#fffefa] px-3 text-sm text-[#314c35] outline-none transition placeholder:text-[#a3aea7] focus:border-[#83a98c] focus:ring-2 focus:ring-[#83a98c]/15'
 const labelClass = 'grid min-w-0 gap-1 text-xs font-medium text-[#5d7165]'
 const sectionCardClass = 'rounded-2xl border border-[#e9ece5] bg-[#fafbf8] p-3.5 sm:p-4'
 const requiredMark = <span className="ml-0.5 text-[#d97818]" aria-hidden="true">*</span>
 const googleSignupDraftKey = 'immy-drinks-google-signup-draft'
+const drinks = [
+  ['auth-drink-1.webp', 'Creamy smoothie'],
+  ['auth-drink-2.webp', 'Orange mango smoothie with citrus'],
+  ['auth-drink-3.webp', 'Mango and berry layered smoothie'],
+  ['auth-drink-4.webp', 'Passion fruit mango smoothie'],
+  ['auth-drink-5.webp', 'Mango smoothie with fresh mango'],
+  ['auth-drink-6.webp', 'Creamy vanilla smoothie'],
+]
 
 function authDestination() {
   const next = new URLSearchParams(window.location.search).get('next')
@@ -49,25 +56,27 @@ function evaluatePassword(password: string): { level: 'weak' | 'fair' | 'strong'
 }
 
 export default function SignUpPage() {
-  const [addAddress, setAddAddress] = useState(() => window.innerHeight > 700)
-  const [neighborhood, setNeighborhood] = useState<'Nasser Road' | 'Nkrumah' | null>(null)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
   const [existingEmail, setExistingEmail] = useState('')
   const [existingUser, setExistingUser] = useState(false)
   const [existingMetadata, setExistingMetadata] = useState<Record<string, unknown>>({})
-  const [accountMode, setAccountMode] = useState<'signup' | 'signin'>('signup')
+  const [accountMode, setAccountMode] = useState<'signup' | 'signin'>('signin')
   const [slideDirection, setSlideDirection] = useState<'left' | 'right' | null>(null)
-  const [emailInput, setEmailInput] = useState('')
-  const [emailStatus, setEmailStatus] = useState<'idle' | 'checking' | 'exists' | 'available' | 'invalid'>('idle')
   const [passwordInput, setPasswordInput] = useState('')
   const [confirmPasswordInput, setConfirmPasswordInput] = useState('')
   const [debouncedPassword, setDebouncedPassword] = useState('')
   const [debouncedConfirmPassword, setDebouncedConfirmPassword] = useState('')
   const [pendingPhone, setPendingPhone] = useState('')
   const [verificationCode, setVerificationCode] = useState('')
+  const [activeDrink, setActiveDrink] = useState(0)
+  const swipeStartX = useRef<number | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  useEffect(() => {
+    const timer = window.setInterval(() => setActiveDrink((current) => (current + 1) % drinks.length), 5000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -90,11 +99,6 @@ export default function SignUpPage() {
           const draft = JSON.parse(rawDraft) as {
             username?: string
             phone?: string
-            addAddress?: boolean
-            neighborhood?: 'Nasser Road' | 'Nkrumah' | null
-            building?: string
-            floor?: string
-            room?: string
           }
           const merged = { ...metadata }
           const fillIfMissing = (field: string, value: string | null | undefined) => {
@@ -102,14 +106,6 @@ export default function SignUpPage() {
           }
           fillIfMissing('username', draft.username)
           fillIfMissing('delivery_phone', draft.phone ? normalizeUgandanPhone(draft.phone) : '')
-          if (draft.addAddress) {
-            fillIfMissing('delivery_neighborhood', draft.neighborhood)
-            fillIfMissing('building_name', draft.building)
-            fillIfMissing('floor', draft.floor)
-            fillIfMissing('room_number', draft.room)
-          }
-          if (draft.addAddress !== undefined) setAddAddress(draft.addAddress)
-          if (draft.neighborhood === 'Nasser Road' || draft.neighborhood === 'Nkrumah') setNeighborhood(draft.neighborhood)
           if (JSON.stringify(merged) !== JSON.stringify(metadata)) {
             const { data: updated, error: updateError } = await supabase.auth.updateUser({ data: merged })
             if (updateError) {
@@ -147,8 +143,6 @@ export default function SignUpPage() {
         }
       }
       setExistingMetadata({ ...metadata, username: savedUsername })
-      const savedNeighborhood = metadata.delivery_neighborhood
-      if (savedNeighborhood === 'Nasser Road' || savedNeighborhood === 'Nkrumah') setNeighborhood(savedNeighborhood)
       const params = new URLSearchParams(window.location.search)
       if ((params.get('oauth') === 'google' || params.get('oauth') === 'callback') && !profileSyncFailed) window.location.replace(authDestination())
     }
@@ -165,7 +159,7 @@ export default function SignUpPage() {
       return
     }
     const form = new FormData(event.currentTarget)
-    const email = (existingUser ? existingEmail : '') || String(form.get(accountMode === 'signin' ? 'identifier' : 'email') ?? '').trim()
+    const email = (existingUser ? existingEmail : '') || (accountMode === 'signin' ? String(form.get('identifier') ?? '').trim() : '')
     const password = String(form.get('password') ?? '')
     const confirmPassword = String(form.get('confirm_password') ?? '')
     const phoneInput = String(form.get('phone') ?? '').trim()
@@ -196,19 +190,11 @@ export default function SignUpPage() {
       setError('Your passwords do not match.')
       return
     }
-    if (addAddress && !neighborhood) {
-      setError('Choose Nasser Road or Nkrumah for your delivery area.')
-      return
-    }
     setSaving(true)
     const profile = {
       ...existingMetadata,
       username,
       delivery_phone: phone,
-      delivery_neighborhood: addAddress ? neighborhood : null,
-      building_name: addAddress ? String(form.get('building') ?? '').trim() : null,
-      floor: addAddress ? String(form.get('floor') ?? '').trim() : null,
-      room_number: addAddress ? String(form.get('room') ?? '').trim() : null,
     }
     try {
       const result = existingUser
@@ -228,7 +214,7 @@ export default function SignUpPage() {
         setPendingPhone(phone)
         setMessage(`We sent a verification code to ${phone}. Enter it below to finish creating your account.`)
       } else {
-        setMessage('Check your email to confirm your account. Your delivery details will be ready when you sign in.')
+        setMessage('Check your email to confirm your account. You can add your delivery address when you place your first order.')
       }
     } catch (authError) {
       setError(authErrorMessage(authError))
@@ -267,11 +253,6 @@ export default function SignUpPage() {
       sessionStorage.setItem(googleSignupDraftKey, JSON.stringify({
         username: String(form.get('username') ?? '').trim(),
         phone: String(form.get('phone') ?? '').trim(),
-        addAddress,
-        neighborhood,
-        building: String(form.get('building') ?? '').trim(),
-        floor: String(form.get('floor') ?? '').trim(),
-        room: String(form.get('room') ?? '').trim(),
       }))
     }
     setSaving(true)
@@ -290,37 +271,6 @@ export default function SignUpPage() {
 
   useEffect(() => {
     if (existingUser || accountMode !== 'signup') return
-    const trimmed = emailInput.trim().toLowerCase()
-    if (!trimmed) return
-    let active = true
-    const timer = window.setTimeout(async () => {
-      if (!active) return
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-        setEmailStatus('invalid')
-        return
-      }
-      if (!supabase) return
-      setEmailStatus('checking')
-      try {
-        const { data, error: rpcError } = await supabase.rpc('check_email_exists', { email_input: trimmed })
-        if (!active) return
-        if (rpcError) {
-          setEmailStatus('idle')
-          return
-        }
-        setEmailStatus(data ? 'exists' : 'available')
-      } catch {
-        if (active) setEmailStatus('idle')
-      }
-    }, 500)
-    return () => {
-      active = false
-      window.clearTimeout(timer)
-    }
-  }, [emailInput, accountMode, existingUser])
-
-  useEffect(() => {
-    if (existingUser || accountMode !== 'signup') return
     if (!passwordInput && !confirmPasswordInput) return
     const timer = window.setTimeout(() => {
       setDebouncedPassword(passwordInput)
@@ -334,8 +284,6 @@ export default function SignUpPage() {
       setSlideDirection(mode === 'signin' ? 'right' : 'left')
     }
     setAccountMode(mode)
-    setEmailInput('')
-    setEmailStatus('idle')
     setPasswordInput('')
     setConfirmPasswordInput('')
     setDebouncedPassword('')
@@ -344,53 +292,67 @@ export default function SignUpPage() {
     setMessage('')
   }
 
+  const moveDrink = (direction: -1 | 1) => {
+    setActiveDrink((current) => (current + direction + drinks.length) % drinks.length)
+  }
+
   const passwordStrength = debouncedPassword ? evaluatePassword(debouncedPassword) : null
   const passwordsMatch = debouncedConfirmPassword.length > 0 && debouncedPassword.length > 0
     ? debouncedPassword === debouncedConfirmPassword
     : null
 
   return (
-    <div className="flex min-h-dvh items-start justify-center bg-[#0d281a] px-3 py-3 text-[#26352a] sm:items-center sm:p-5 lg:p-6">
-      <main className="mx-auto grid w-full max-w-[1140px] overflow-hidden rounded-[24px] bg-[#fffdf9] shadow-[0_28px_90px_rgba(0,0,0,.28)] sm:rounded-[28px] lg:h-[calc(100dvh-48px)] lg:min-h-0 lg:grid-cols-[0.92fr_1.08fr]">
-        <aside className="relative order-1 hidden min-h-0 overflow-hidden bg-[#e8ead0] lg:block" aria-label="Freshly blended smoothies">
-          <img src="/auth-smoothies.jpg" alt="Colourful freshly blended smoothies with fruit" className="absolute inset-0 h-full w-full object-cover object-center" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#1e3825]/35 to-transparent" />
-        </aside>
+    <div className="flex min-h-dvh flex-col bg-[#0d281a] text-[#26352a]">
+      <main className="mx-auto flex h-dvh min-h-0 w-full max-w-[560px] flex-col">
+        <div
+          className="relative flex min-h-[270px] flex-1 touch-pan-y items-center justify-center overflow-hidden px-3 pb-5 pt-4 sm:min-h-[310px]"
+          role="region"
+          aria-label="Featured Immy Drinks"
+          aria-roledescription="carousel"
+          onTouchStart={(event) => { swipeStartX.current = event.touches[0]?.clientX ?? null }}
+          onTouchEnd={(event) => {
+            const start = swipeStartX.current
+            const end = event.changedTouches[0]?.clientX
+            swipeStartX.current = null
+            if (start !== null && end !== undefined && Math.abs(end - start) > 45) moveDrink(end < start ? 1 : -1)
+          }}
+        >
+          {drinks.map(([src, alt], index) => {
+            const clockwiseOffset = (index - activeDrink + drinks.length) % drinks.length
+            const offset = clockwiseOffset > drinks.length / 2 ? clockwiseOffset - drinks.length : clockwiseOffset
+            const distance = Math.abs(offset)
+            return (
+              <div
+                key={src}
+                aria-hidden={offset !== 0}
+                className={`absolute left-1/2 overflow-hidden rounded-[24px] border border-white/60 bg-white shadow-[0_16px_36px_rgba(0,0,0,.28)] transition-[transform,opacity,width,height] duration-700 ease-[cubic-bezier(.22,.8,.25,1)] ${offset === 0 ? 'h-[min(36dvh,290px)] w-[min(58vw,210px)] sm:w-[220px]' : 'h-[min(29dvh,235px)] w-[min(40vw,155px)] sm:w-[165px]'}`}
+                style={{
+                  zIndex: 10 - distance,
+                  opacity: distance === 0 ? 1 : distance === 1 ? 0.68 : 0,
+                  pointerEvents: distance > 1 ? 'none' : undefined,
+                  transform: `translateX(calc(-50% + ${offset * 148}px)) scale(${distance === 0 ? 1 : distance === 1 ? 0.92 : 0.72}) rotate(${offset * 5}deg)`,
+                }}
+              >
+                <img src={`/${src}`} alt={offset === 0 ? alt : ''} className="h-full w-full object-cover object-center" />
+              </div>
+            )
+          })}
+          <button type="button" onClick={() => moveDrink(-1)} aria-label="Previous drink" className="absolute left-3 top-1/2 z-20 grid size-12 -translate-y-1/2 place-items-center rounded-full border border-white/25 bg-[#214b31]/80 text-2xl text-white shadow-lg backdrop-blur transition hover:bg-[#176b3a]">‹</button>
+          <button type="button" onClick={() => moveDrink(1)} aria-label="Next drink" className="absolute right-3 top-1/2 z-20 grid size-12 -translate-y-1/2 place-items-center rounded-full border border-white/25 bg-[#214b31]/80 text-2xl text-white shadow-lg backdrop-blur transition hover:bg-[#176b3a]">›</button>
+        </div>
 
-        <section className="auth-scroll-panel order-2 flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-4 py-4 sm:px-8 sm:py-6 lg:py-3">
-          <div className="auth-scroll-content mx-auto my-auto w-full max-w-[500px] py-1">
+        <section className="auth-scroll-panel mt-auto flex min-h-0 min-w-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain rounded-t-[30px] bg-[#fffdf9] px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-5 shadow-[0_-18px_55px_rgba(0,0,0,.18)] sm:rounded-t-[34px] sm:px-9 sm:pt-6">
+          <div className="auth-scroll-content mx-auto w-full max-w-[430px]">
             <header className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#e9ece5] pb-3.5">
               <a href="/" className="flex items-center gap-2 text-[#2c4934]" aria-label="Immy Drinks home">
                 <img src="/immy-drinks-logo.png" alt="" className="size-9 object-contain" />
                 <span className="font-heading text-base font-semibold tracking-tight">Immy Drinks</span>
               </a>
 
-              {!existingUser && !pendingPhone && (
-                <div className="inline-flex rounded-full border border-[#e9ece5] bg-[#f4f8f1] p-1" role="tablist" aria-label="Account action">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={accountMode === 'signup'}
-                    onClick={() => switchMode('signup')}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${accountMode === 'signup' ? 'bg-[#176b3a] text-white' : 'text-[#5d7165] hover:text-[#214b31]'}`}
-                  >
-                    Create account
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={accountMode === 'signin'}
-                    onClick={() => switchMode('signin')}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${accountMode === 'signin' ? 'bg-[#176b3a] text-white' : 'text-[#5d7165] hover:text-[#214b31]'}`}
-                  >
-                    Sign in
-                  </button>
-                </div>
-              )}
             </header>
 
             <h1 className="mb-4 font-heading text-xl font-semibold tracking-tight text-[#214b31]">
-              {pendingPhone ? 'Verify your phone' : existingUser ? 'Delivery details' : accountMode === 'signin' ? 'Welcome back' : 'Create your account'}
+              {pendingPhone ? 'Verify your phone' : existingUser ? 'Finish your profile' : accountMode === 'signin' ? 'Welcome back!' : 'Create your account'}
             </h1>
 
             {!existingUser && !pendingPhone && (
@@ -455,35 +417,6 @@ export default function SignUpPage() {
                         <input name="phone" type="tel" required autoComplete="tel" placeholder="0770 000 000" className={inputClass} />
                       </label>
                     </div>
-                    <label className={labelClass}>
-                      <span className="flex items-center justify-between gap-2">
-                        <span>Email <span className="font-normal text-[#9aa69e]">(Optional)</span></span>
-                        {emailStatus === 'checking' && <span className="text-[11px] font-normal text-[#89978e]">Checking…</span>}
-                        {emailStatus === 'available' && <span className="text-[11px] font-medium text-[#4f7758]">Available</span>}
-                        {emailStatus === 'invalid' && <span className="text-[11px] font-normal text-[#9b5140]">Invalid email</span>}
-                      </span>
-                      <input
-                        name="email"
-                        type="email"
-                        autoComplete="email"
-                        value={emailInput}
-                        onChange={(event) => {
-                          const next = event.target.value
-                          setEmailInput(next)
-                          setEmailStatus('idle')
-                        }}
-                        placeholder="you@example.com"
-                        className={inputClass}
-                      />
-                      {emailStatus === 'exists' && (
-                        <span className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-[#9b5140]">
-                          <span>Email already registered.</span>
-                          <button type="button" onClick={() => switchMode('signin')} className="font-semibold text-[#176b3a] hover:underline">
-                            Sign in instead
-                          </button>
-                        </span>
-                      )}
-                    </label>
                     <div className="grid gap-2 border-t border-[#e9ece5] pt-3">
                       <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5">
                         <label className={labelClass}>
@@ -576,44 +509,6 @@ export default function SignUpPage() {
                   </div>
                 )}
 
-                {(existingUser || accountMode === 'signup') && (
-                  <div className={sectionCardClass}>
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
-                        <span className="grid size-6 place-items-center rounded-lg bg-[#e7f1e8] text-[#438666]"><MapPin size={14} /></span>
-                        <h2 className="text-xs font-semibold text-[#314c35]">Delivery address</h2>
-                      </div>
-                      <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-[#62766b]">
-                        <input type="checkbox" checked={!addAddress} onChange={(event) => setAddAddress(!event.target.checked)} className="size-3.5 accent-[#176b3a]" />
-                        Do it later
-                      </label>
-                    </div>
-
-                    {addAddress && (
-                      <div className="mt-3 grid gap-2.5 border-t border-[#e9ece5] pt-3">
-                        <fieldset>
-                          <legend className="mb-1.5 text-xs font-medium text-[#5d7165]">Street{requiredMark}</legend>
-                          <StreetSelector value={neighborhood} onChange={setNeighborhood} />
-                        </fieldset>
-                        <div className="grid grid-cols-1 min-[520px]:grid-cols-3 gap-2">
-                          <label className={labelClass}>
-                            <span>Building{requiredMark}</span>
-                            <input name="building" required={addAddress} defaultValue={String(existingMetadata.building_name ?? '')} placeholder="Building" className={inputClass + ' h-9 px-2.5 text-xs'} />
-                          </label>
-                          <label className={labelClass}>
-                            <span>Floor{requiredMark}</span>
-                            <input name="floor" required={addAddress} defaultValue={String(existingMetadata.floor ?? '')} placeholder="Floor" className={inputClass + ' h-9 px-2.5 text-xs'} />
-                          </label>
-                          <label className={labelClass}>
-                            <span>Room{requiredMark}</span>
-                            <input name="room" required={addAddress} defaultValue={String(existingMetadata.room_number ?? '')} placeholder="Room" className={inputClass + ' h-9 px-2.5 text-xs'} />
-                          </label>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
                 {error && <p role="alert" className="rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs text-[#9b5140]">{error}</p>}
                 {message && <p role="status" className="rounded-xl bg-[#edf5ed] px-3.5 py-2.5 text-xs leading-relaxed text-[#4f7758]">{message}</p>}
 
@@ -622,9 +517,18 @@ export default function SignUpPage() {
                   disabled={saving}
                   className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#176b3a] px-6 text-sm font-semibold text-white transition hover:bg-[#12542e] disabled:opacity-60"
                 >
-                  {saving ? 'Saving…' : <><Check size={15} />{existingUser ? 'Save delivery details' : accountMode === 'signin' ? 'Sign in' : 'Create account'}</>}
+                  {saving ? 'Saving…' : <><Check size={15} />{existingUser ? 'Save profile' : accountMode === 'signin' ? 'Sign in' : 'Create account'}</>}
                 </button>
               </form>
+            )}
+
+            {!existingUser && !pendingPhone && (
+              <p className="mt-5 text-center text-xs text-[#89978e]">
+                {accountMode === 'signin' ? 'New here?' : 'Already have an account?'}{' '}
+                <button type="button" onClick={() => switchMode(accountMode === 'signin' ? 'signup' : 'signin')} className="font-semibold text-[#176b3a] underline-offset-2 hover:underline">
+                  {accountMode === 'signin' ? 'Create account' : 'Sign in'}
+                </button>
+              </p>
             )}
 
             {pendingPhone && error && <p role="alert" className="mb-3 rounded-xl bg-[#fff1ed] px-3.5 py-2.5 text-xs text-[#9b5140]">{error}</p>}
